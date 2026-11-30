@@ -413,6 +413,7 @@ impl Run {
         // Only this user can read the copy, even in a shared `/tmp`, and a
         // directory that already exists is an error, so a run only ever
         // removes what it created.
+        #[cfg_attr(not(unix), allow(unused_mut))]
         let mut dir = tokio::fs::DirBuilder::new();
         #[cfg(unix)]
         dir.mode(0o700);

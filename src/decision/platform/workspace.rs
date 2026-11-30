@@ -1638,6 +1638,7 @@ mod tests {
     }
 
     /// A sink that collects every event, and the events.
+    #[cfg(unix)]
     fn collector() -> (PushProgress, Arc<std::sync::Mutex<Vec<PushEvent>>>) {
         let events = Arc::new(std::sync::Mutex::new(Vec::new()));
         let seen = Arc::clone(&events);
@@ -1650,6 +1651,7 @@ mod tests {
     /// Pushes the Python workspace in `src` to mock servers, with the fake
     /// `uv` in `uv_dir`, through `with_uv`, and the FICO home `home`, and
     /// returns the events and the bundle that the storage received.
+    #[cfg(unix)]
     async fn push_python(
         src: &Path,
         uv_dir: &Path,
@@ -1667,6 +1669,7 @@ mod tests {
     /// Pushes the Python workspace in `src` to mock servers with the FICO
     /// home `home` and the platform that `configure` makes, installing the
     /// SDK's `uv` from `uv_source`, and returns the events and the bundle.
+    #[cfg(unix)]
     async fn push_python_with(
         src: &Path,
         home: &Path,

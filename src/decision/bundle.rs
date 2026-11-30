@@ -281,6 +281,7 @@ impl Bundler {
         // As Python's `mkdtemp` does: only this user can read the
         // requirements, which may hold an index's credentials, and the
         // packages, even in a shared `/tmp`.
+        #[cfg_attr(not(unix), allow(unused_mut))]
         let mut dir = tokio::fs::DirBuilder::new();
         #[cfg(unix)]
         dir.mode(0o700);
@@ -737,6 +738,7 @@ pub(crate) mod tests {
     use flate2::read::GzDecoder;
 
     use super::*;
+    #[cfg(unix)]
     use crate::decision::archive;
 
     /// A new directory under the system's temp directory, removed on drop.
