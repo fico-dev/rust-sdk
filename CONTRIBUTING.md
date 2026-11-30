@@ -118,13 +118,26 @@ release with generated notes. To retry a failed release, re-run the run's
 failed jobs. Re-running all of them, or pushing again, publishes again, which
 fails once crates.io has the version.
 
-- **Stable release**: open a PR against `main` that sets `version` in
-  `Cargo.toml`, such as `0.2.0`, and run `cargo check` to update `Cargo.lock`.
-  The release runs when the PR is merged, with no further approval: the PR's
-  approval is its review. Its notes cover every change since the last stable
-  release.
-- **Pre-release**: on any other branch, set a pre-release version, such as
-  `0.2.0-rc.1`, update `Cargo.lock` the same way, and push. The publish job
+To bump the version:
+
+1. Set `version` in `Cargo.toml`, such as `0.2.0` or `0.2.0-rc.1`.
+2. Update the crate's entry in `Cargo.lock` with Cargo, not by hand:
+
+   ```bash
+   cargo update -p fico-sdk
+   ```
+
+3. Check that `git diff` shows only the two version lines, then commit both
+   files.
+
+Then release it:
+
+- **Stable release**: open a PR against `main` with a stable version, such as
+  `0.2.0`. The release runs when the PR is merged, with no further approval:
+  the PR's approval is its review. Its notes cover every change since the last
+  stable release.
+- **Pre-release**: on any other branch, bump to a pre-release version, such as
+  `0.2.0-rc.1`, and push. The publish job
   waits until a member of `@fico-dev/dev` other than you approves it in the
   `prerelease` environment. Before approving, check the run's version and the
   branch's code. The GitHub release is marked as a pre-release. Cargo only
