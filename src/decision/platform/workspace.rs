@@ -1464,7 +1464,12 @@ mod tests {
             (".*", &[".env", ".hidden"]),
             ("./main.py", &["main.py"]),
             ("src//a.py", &["src/a.py"]),
-            ("nope/../main.py", &[]),
+            // Windows resolves `..` before it looks for `nope`, and so does
+            // Python's `glob` there.
+            (
+                "nope/../main.py",
+                if cfg!(windows) { &["main.py"] } else { &[] },
+            ),
             ("[ms]*", &["main.py", "src"]),
             ("src/?.py", &["src/a.py"]),
             ("**/.*", &[".env", ".hidden", "src/.dot.py"]),
