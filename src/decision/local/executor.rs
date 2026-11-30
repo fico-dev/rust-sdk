@@ -413,6 +413,7 @@ impl Run {
         // Only this user can read the copy, even in a shared `/tmp`, and a
         // directory that already exists is an error, so a run only ever
         // removes what it created.
+        #[cfg_attr(not(unix), allow(unused_mut))]
         let mut dir = tokio::fs::DirBuilder::new();
         #[cfg(unix)]
         dir.mode(0o700);
@@ -925,14 +926,14 @@ async fn logs_tail(path: &Path) -> String {
 /// wrote those files itself.
 async fn read_stdout_output(dir: &Path) -> Result<()> {
     let path = run_dir::solutions_dir(dir).join(SOLUTION_FILE);
-    let stdout = match tokio::fs::read(&path).await {
+    let stdout = match retrying_while_denied(|| tokio::fs::read(&path)).await {
         Ok(stdout) => stdout,
         Err(source) if source.kind() == ErrorKind::NotFound => return Ok(()),
         Err(source) => return Err(Error::Io { path, source }),
     };
     if stdout.trim_ascii().is_empty() {
         // A finalize running at the same time may have removed it already.
-        return match tokio::fs::remove_file(&path).await {
+        return match retrying_while_denied(|| tokio::fs::remove_file(&path)).await {
             Err(source) if source.kind() != ErrorKind::NotFound => Err(Error::Io { path, source }),
             _ => Ok(()),
         };
@@ -986,6 +987,25 @@ fn files_size(dir: &Path) -> Result<u64> {
 fn duration_ms(created_at: &str, ended_at: &str) -> Option<f64> {
     let micros = parse_rfc3339(ended_at)? - parse_rfc3339(created_at)?;
     Some((micros.max(0) as f64 / 100.0).round() / 10.0)
+}
+
+/// Runs `operation` on a file, and on Windows again, for up to a second, while
+/// access to the file is denied. Windows denies it while the file's removal
+/// is pending, until every handle to it is closed, such as that of a
+/// finalize running at the same time or of an antivirus scan.
+async fn retrying_while_denied<T, F>(mut operation: impl FnMut() -> F) -> io::Result<T>
+where
+    F: Future<Output = io::Result<T>>,
+{
+    for _ in 0..50 {
+        match operation().await {
+            Err(error) if cfg!(windows) && error.kind() == ErrorKind::PermissionDenied => {
+                tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+            }
+            result => return result,
+        }
+    }
+    operation().await
 }
 
 /// The run information file at `path`, as a JSON object, so that writing
@@ -1104,6 +1124,7 @@ mod tests {
     /// The ID `local-<name>-<process ID>`, for a test that looks for the
     /// copies of its run in the shared temporary directory: the same test
     /// running at the same time in another checkout never has the same ID.
+    #[cfg(unix)]
     fn own_run_id(name: &str) -> String {
         format!("local-{name}-{}", std::process::id())
     }
@@ -1411,6 +1432,7 @@ mod tests {
     /// Queues the run `run_id` of the workspace in `src`, as
     /// `Local::create_run` does: its information, with the `format` of its
     /// input, and its input files, `input.json` for JSON.
+    #[cfg(unix)]
     fn queue(src: &Path, run_id: &str, format: &str, inputs: &[(&str, &str)]) {
         let dir = run_dir::run_dir(src, run_id).unwrap();
         let info = information(run_id, "queued", format, &time::now_rfc3339());
@@ -1460,6 +1482,7 @@ mod tests {
 
     /// Waits until the run `run_id` of the workspace in `src` is final, and
     /// returns its information.
+    #[cfg(unix)]
     async fn final_information(src: &Path, run_id: &str) -> Value {
         let dir = run_dir::run_dir(src, run_id).unwrap();
         let path = run_dir::information_file(&dir, run_id);
@@ -1474,6 +1497,7 @@ mod tests {
     }
 
     /// Waits until the file at `path` exists, and returns its contents.
+    #[cfg(unix)]
     async fn wait_for(path: &Path) -> String {
         for _ in 0..300 {
             if let Ok(contents) = fs::read_to_string(path) {
@@ -1485,6 +1509,7 @@ mod tests {
     }
 
     /// The run's logs.
+    #[cfg(unix)]
     fn logs(src: &Path, run_id: &str) -> String {
         let dir = run_dir::run_dir(src, run_id).unwrap();
         fs::read_to_string(run_dir::logs_file(&dir)).unwrap_or_default()
@@ -1705,6 +1730,7 @@ echo '{"solution": 1}'"#,
 
     /// Asserts that the run [`RUN_ID`] of the workspace in `src` failed, with
     /// `reason` in its logs.
+    #[cfg(unix)]
     fn assert_failed(src: &Path, reason: &str) {
         let metadata = &info_of(src)["metadata"];
         assert_eq!(metadata["status_v2"], "failed");
@@ -1951,6 +1977,7 @@ mv "$0.part" "$0""#;
 
     /// What the workspaces and the executor of [`never_writes_to_stdout`]
     /// write on stdout and stderr.
+    #[cfg(unix)]
     const MARKER: &str = "executor-stdout-marker";
 
     /// Runs the test binary again, for this test only, so that it can see
