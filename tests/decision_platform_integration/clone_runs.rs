@@ -49,6 +49,10 @@ pub async fn run(suite: &Suite, runs: &Runs) {
         run_ids.push(created.run_id);
     }
     let [as_is, new_input, options, disabled, priority] = <[String; 5]>::try_from(run_ids).unwrap();
+    suite.log(&format!(
+        "clone_runs: as is {as_is}, new input {new_input}, options {options}, \
+         queuing disabled {disabled}, priority {priority}"
+    ));
 
     // The cloned run is discoverable.
     platform
