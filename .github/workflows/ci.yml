@@ -78,17 +78,23 @@ jobs:
 
       - name: lint rust code
         run: just lint
-  # Checks that the library builds without dev-dependencies.
+  # Checks that the library builds without dev-dependencies, on each OS.
   build:
-    name: rust-sdk / build
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    name: rust-sdk / build (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-2025]
     steps:
+      # harden-runner can only audit outbound connections on macOS and
+      # Windows, where it ignores `allowed-endpoints`.
       - name: harden runner
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
-          egress-policy: block
-          disable-sudo-and-containers: true
+          egress-policy: ${{ runner.os == 'Linux' && 'block' || 'audit' }}
+          disable-sudo-and-containers: ${{ runner.os == 'Linux' }}
           allowed-endpoints: >
             github.com:443
             index.crates.io:443
@@ -108,17 +114,23 @@ jobs:
 
       - name: build library
         run: just build
-  # Checks that all unit and doc tests pass.
+  # Checks that all unit and doc tests pass, on each OS.
   test:
-    name: rust-sdk / test
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    name: rust-sdk / test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-2025]
     steps:
+      # harden-runner can only audit outbound connections on macOS and
+      # Windows, where it ignores `allowed-endpoints`.
       - name: harden runner
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
-          egress-policy: block
-          disable-sudo-and-containers: true
+          egress-policy: ${{ runner.os == 'Linux' && 'block' || 'audit' }}
+          disable-sudo-and-containers: ${{ runner.os == 'Linux' }}
           allowed-endpoints: >
             github.com:443
             index.crates.io:443

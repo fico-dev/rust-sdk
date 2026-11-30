@@ -59,8 +59,9 @@ says whether it cleaned. The tests run with `just test -q`, which prints a dot
 per passing test and a failing test's output in full.
 
 CI (`.github/workflows/ci.yml`) runs the same `just` recipes on every pull
-request, one job per hook, except the cleanup. The `zizmor` job runs zizmor
-through its GitHub action instead of `just zizmor`.
+request, one job per hook, except the cleanup. The build and test jobs run on
+Linux, macOS and Windows. The `zizmor` job runs zizmor through its GitHub action
+instead of `just zizmor`.
 
 `Cargo.lock` is committed, so CI builds the exact dependency versions you
 tested. Dependabot updates them, the pinned actions, and the Python dev tools
