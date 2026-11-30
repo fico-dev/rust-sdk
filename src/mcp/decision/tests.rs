@@ -1669,6 +1669,7 @@ async fn lists_the_local_runs_when_one_does_not_exist() {
 /// The platform's answers to tracking `runs` runs of JSON output with logs:
 /// an upload and its presigned URL on `bucket` for the input, the output
 /// and the logs, then the tracked run `tracked-<n>`.
+#[cfg(unix)]
 fn track_responses(bucket: &MockServer, runs: usize) -> Vec<MockResponse> {
     let mut responses = Vec::new();
     for run in 0..runs {

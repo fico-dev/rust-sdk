@@ -1026,7 +1026,7 @@ fn find_files(
             if file.starts_with("..") {
                 return Err(format!(
                     "the `files` entry `{entry}` matches `{}`, which is outside the workspace",
-                    file.display()
+                    crate::decision::fs::slashed(&file)
                 ));
             }
             found.insert(file);
@@ -1442,7 +1442,7 @@ mod tests {
     fn sorted(paths: Vec<PathBuf>) -> Vec<String> {
         let paths: BTreeSet<String> = paths
             .iter()
-            .map(|path| normalize(path).display().to_string())
+            .map(|path| crate::decision::fs::slashed(&normalize(path)))
             .collect();
         paths.into_iter().collect()
     }
@@ -1549,7 +1549,7 @@ mod tests {
         let found = find_files(src, &patterns, Path::new("main.py"))?;
         Ok(found
             .iter()
-            .map(|path| path.display().to_string())
+            .map(|path| crate::decision::fs::slashed(path))
             .collect())
     }
 
