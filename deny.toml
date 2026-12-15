@@ -22,6 +22,12 @@ ignore = false
 
 [bans]
 multiple-versions = "warn"
+skip = [
+    # Only on Android, through reqwest's rustls-platform-verifier: jni 0.22.4,
+    # the latest, still builds its macros with syn 2. Everything else is on
+    # syn 3. Remove once jni moves to syn 3.
+    { crate = "syn:^2", reason = "only through jni, on Android; latest jni still uses syn 2" },
+]
 wildcards = "deny"
 external-default-features = "allow"
 
