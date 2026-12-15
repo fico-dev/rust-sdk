@@ -2,15 +2,6 @@
 all-features = false
 no-default-features = false
 
-[advisories]
-ignore = [
-    # chrono is unmaintained (2026-11-17). The SDK doesn't use it, but rmcp
-    # depends on it and turns on schemars' `chrono04`, up to rmcp 3.11.0.
-    # Remove once rmcp makes it optional (modelcontextprotocol/rust-sdk#1474)
-    # and the SDK turns it off.
-    { id = "RUSTSEC-2026-0543", reason = "unmaintained, not a vulnerability; only through rmcp, until modelcontextprotocol/rust-sdk#1474" },
-]
-
 [licenses]
 unused-allowed-license = "allow"
 allow = [
