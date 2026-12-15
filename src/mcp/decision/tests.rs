@@ -1495,9 +1495,13 @@ async fn returns_the_guide() {
             );
         }
     }
-    // FICO names, and nothing out of scope, in any case. The runtime images
-    // keep their registry, the only Nextmv name left.
-    let guide = guide.replace("ghcr.io/nextmv-io/", "").to_lowercase();
+    // FICO names, and nothing out of scope, in any case. The only Nextmv
+    // names left are the runtime images' registry and, in code spans, the
+    // `nextmv` Python library that an existing model may already use.
+    let guide = guide
+        .replace("ghcr.io/nextmv-io/", "")
+        .replace("`nextmv", "")
+        .to_lowercase();
     for word in ["app.yaml\n", "instance", "nextmv", "statistics", "batch"] {
         assert!(!guide.contains(word), "{word:?}");
     }
