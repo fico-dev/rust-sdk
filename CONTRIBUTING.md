@@ -59,14 +59,16 @@ says whether it cleaned. The tests run with `just test -q`, which prints a dot
 per passing test and a failing test's output in full.
 
 CI (`.github/workflows/ci.yml`) runs the same `just` recipes on every pull
-request, one job per hook, except the cleanup. The build and test jobs run on
-Linux, macOS and Windows. The `zizmor` job runs zizmor through its GitHub action
-instead of `just zizmor`.
+request, one job per hook, except the cleanup and zizmor. The build and test
+jobs run on Linux, macOS and Windows. zizmor runs on every pull request from the
+organization's shared workflow, [`zizmor.yml` in
+`fico-dev/.github`](https://github.com/fico-dev/.github/blob/main/.github/workflows/zizmor.yml),
+which an organization ruleset requires.
 
 `Cargo.lock` is committed, so CI builds the exact dependency versions you
 tested. Dependabot updates them, the pinned actions, and the Python dev tools
-in `pyproject.toml`, in weekly PRs. CI's zizmor comes from its action, so it can
-differ from `pyproject.toml`'s until both Dependabot PRs are merged. The
+in `pyproject.toml`, in weekly PRs. The shared workflow's zizmor comes from its
+action, so it can differ from `pyproject.toml`'s, which `just zizmor` runs. The
 `just` recipes pass `--locked`, so they fail when `Cargo.lock` doesn't match
 `Cargo.toml`. After changing a dependency, run plain `cargo check` once to
 update `Cargo.lock`, and commit it.
