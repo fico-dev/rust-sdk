@@ -59,8 +59,9 @@ says whether it cleaned. The tests run with `just test -q`, which prints a dot
 per passing test and a failing test's output in full.
 
 CI (`.github/workflows/ci.yml`) runs the same `just` recipes on every pull
-request, one job per hook, except the cleanup. The `zizmor` job runs zizmor
-through its GitHub action instead of `just zizmor`.
+request, one job per hook, except the cleanup. The build and test jobs run on
+Linux, macOS and Windows. The `zizmor` job runs zizmor through its GitHub action
+instead of `just zizmor`.
 
 `Cargo.lock` is committed, so CI builds the exact dependency versions you
 tested. Dependabot updates them, the pinned actions, and the Python dev tools
@@ -108,6 +109,44 @@ workspace, it prints the workspace's ID.
 The `integration tests` workflow (`.github/workflows/integration.yml`) runs
 each suite in its own job, with `FICO_API_KEY` set from the repository secret
 `FICO_DECISIONOPS_API_KEY`.
+
+## Releasing
+
+The `release` workflow (`.github/workflows/release.yml`) runs when a push
+changes `Cargo.toml`. If the version there has no `v<version>` tag yet, it
+publishes the crate to crates.io, then tags the commit and creates a GitHub
+release with generated notes. To retry a failed release, re-run the run's
+failed jobs. Re-running all of them, or pushing again, publishes again, which
+fails once crates.io has the version.
+
+To bump the version:
+
+1. Set `version` in `Cargo.toml`, such as `0.2.0` or `0.2.0-rc.1`.
+2. Update the crate's entry in `Cargo.lock` with Cargo, not by hand:
+
+   ```bash
+   cargo update -p fico-sdk
+   ```
+
+3. Check that `git diff` shows only the two version lines, then commit both
+   files.
+
+Then release it:
+
+- **Stable release**: open a PR against `main` with a stable version, such as
+  `0.2.0`. The release runs when the PR is merged, with no further approval:
+  the PR's approval is its review. Its notes cover every change since the last
+  stable release.
+- **Pre-release**: on any other branch, bump to a pre-release version, such as
+  `0.2.0-rc.1`, and push. The publish job
+  waits until a member of `@fico-dev/dev` other than you approves it in the
+  `prerelease` environment. Before approving, check the run's version and the
+  branch's code. The GitHub release is marked as a pre-release. Cargo only
+  picks a pre-release for a dependent that asks for one, as in
+  `fico-sdk = "0.2.0-rc.1"`.
+
+A stable version on another branch, or a pre-release version on `main`, isn't
+released.
 
 ## Upgrading `uv`
 

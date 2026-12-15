@@ -9,6 +9,7 @@ mod support;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+#[cfg(unix)]
 use std::time::Duration;
 
 use fico_sdk::Error;
@@ -53,7 +54,7 @@ build:
   command: sh -c printenv>build.env
   environment:
     GREETING: hello
-pre-push: echo pushed > pre-push.txt
+pre-push: echo pushed>pre-push.txt
 "#;
 
 fn go_workspace() -> TempDir {
@@ -197,7 +198,8 @@ async fn pushes_a_workspace() {
     );
     assert_eq!(contents(&bundle, "workspace.yaml"), GO);
     assert_eq!(contents(&bundle, "main"), "binary");
-    assert_eq!(contents(&bundle, "pre-push.txt"), "pushed\n");
+    // `cmd` ends the line with `\r\n`.
+    assert_eq!(contents(&bundle, "pre-push.txt").trim_end(), "pushed");
     let environment = contents(&bundle, "build.env");
     assert!(environment.lines().any(|line| line == "GREETING=hello"));
 }
@@ -324,6 +326,7 @@ async fn stops_when_the_build_command_fails() {
     assert!(servers.no_requests());
 }
 
+#[cfg(unix)]
 #[tokio::test]
 async fn reports_the_exit_code_and_stderr_of_a_failing_pre_push_command() {
     let yaml = "type: go\nfiles: [main]\npre-push: echo broken >&2; exit 3\n";
@@ -629,11 +632,13 @@ fn collector() -> (PushProgress, Arc<Mutex<Vec<Value>>>) {
     (progress, events)
 }
 
+#[cfg(unix)]
 fn taken(events: &Mutex<Vec<Value>>) -> Vec<Value> {
     std::mem::take(&mut *events.lock().unwrap())
 }
 
 /// The `event` key of each of `events`.
+#[cfg(unix)]
 fn kinds(events: &[Value]) -> Vec<&str> {
     events
         .iter()
@@ -655,6 +660,7 @@ fn shows_the_sink_in_debug_output() {
     );
 }
 
+#[cfg(unix)]
 #[tokio::test]
 async fn reports_each_step_of_a_push_with_the_commands_output() {
     let manifest = "\
@@ -706,6 +712,7 @@ pre-push: echo one; echo two >&2; printf 'three'
     );
 }
 
+#[cfg(unix)]
 #[tokio::test]
 async fn stops_reporting_a_push_at_the_failing_command() {
     let manifest = "type: go\nfiles: [main]\npre-push: echo almost; exit 3\n";

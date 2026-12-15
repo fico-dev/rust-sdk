@@ -6,7 +6,7 @@ use fico_sdk::decision::platform::{
 use fico_sdk::decision::{ExperimentStatus, StopIntent, TerminationEvents, TestComparison};
 
 use crate::environments::Environments;
-use crate::suite::{Suite, join_all};
+use crate::suite::{Suite, join_all, polling};
 
 pub async fn run(suite: &Suite, environments: &Environments) {
     let platform = &suite.platform;
@@ -85,23 +85,18 @@ pub async fn run(suite: &Suite, environments: &Environments) {
     // Do some runs to let the shadow test collect data.
     experiment_runs(suite, baseline).await;
 
-    // Stop the shadow test.
+    // Stop the shadow test, and wait until it has stopped.
     let params = ShadowStopParams {
         intent: StopIntent::Complete,
-        polling: None,
+        polling: Some(polling()),
     };
     platform
         .stop_shadow(workspace_id, &shadow_id, params)
         .await
         .unwrap();
-    let stopped = status(shadow_id.clone()).await;
-    assert!(
-        matches!(
-            stopped,
-            // Stopping is asynchronous: the test may still be stopping.
-            Some(ExperimentStatus::Completed | ExperimentStatus::Stopping)
-        ),
-        "{stopped:?}"
+    assert_eq!(
+        status(shadow_id.clone()).await,
+        Some(ExperimentStatus::Completed)
     );
 
     // The shadow test registered the runs.

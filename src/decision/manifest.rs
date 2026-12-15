@@ -994,7 +994,7 @@ mod tests {
     async fn find(dir: &TempDir, files: &[&str]) -> (Vec<String>, Vec<String>) {
         let files: Vec<String> = files.iter().map(|&file| file.to_owned()).collect();
         let (found, missing) = find_files(&dir.0, &files).await.unwrap();
-        let found = found.iter().map(|path| path.display().to_string());
+        let found = found.iter().map(|path| crate::decision::fs::slashed(path));
         (found.collect(), missing)
     }
 

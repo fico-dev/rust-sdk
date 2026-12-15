@@ -1026,7 +1026,7 @@ fn find_files(
             if file.starts_with("..") {
                 return Err(format!(
                     "the `files` entry `{entry}` matches `{}`, which is outside the workspace",
-                    file.display()
+                    crate::decision::fs::slashed(&file)
                 ));
             }
             found.insert(file);
@@ -1442,7 +1442,7 @@ mod tests {
     fn sorted(paths: Vec<PathBuf>) -> Vec<String> {
         let paths: BTreeSet<String> = paths
             .iter()
-            .map(|path| normalize(path).display().to_string())
+            .map(|path| crate::decision::fs::slashed(&normalize(path)))
             .collect();
         paths.into_iter().collect()
     }
@@ -1464,7 +1464,12 @@ mod tests {
             (".*", &[".env", ".hidden"]),
             ("./main.py", &["main.py"]),
             ("src//a.py", &["src/a.py"]),
-            ("nope/../main.py", &[]),
+            // Windows resolves `..` before it looks for `nope`, and so does
+            // Python's `glob` there.
+            (
+                "nope/../main.py",
+                if cfg!(windows) { &["main.py"] } else { &[] },
+            ),
             ("[ms]*", &["main.py", "src"]),
             ("src/?.py", &["src/a.py"]),
             ("**/.*", &[".env", ".hidden", "src/.dot.py"]),
@@ -1549,7 +1554,7 @@ mod tests {
         let found = find_files(src, &patterns, Path::new("main.py"))?;
         Ok(found
             .iter()
-            .map(|path| path.display().to_string())
+            .map(|path| crate::decision::fs::slashed(path))
             .collect())
     }
 
@@ -1638,6 +1643,7 @@ mod tests {
     }
 
     /// A sink that collects every event, and the events.
+    #[cfg(unix)]
     fn collector() -> (PushProgress, Arc<std::sync::Mutex<Vec<PushEvent>>>) {
         let events = Arc::new(std::sync::Mutex::new(Vec::new()));
         let seen = Arc::clone(&events);
@@ -1650,6 +1656,7 @@ mod tests {
     /// Pushes the Python workspace in `src` to mock servers, with the fake
     /// `uv` in `uv_dir`, through `with_uv`, and the FICO home `home`, and
     /// returns the events and the bundle that the storage received.
+    #[cfg(unix)]
     async fn push_python(
         src: &Path,
         uv_dir: &Path,
@@ -1667,6 +1674,7 @@ mod tests {
     /// Pushes the Python workspace in `src` to mock servers with the FICO
     /// home `home` and the platform that `configure` makes, installing the
     /// SDK's `uv` from `uv_source`, and returns the events and the bundle.
+    #[cfg(unix)]
     async fn push_python_with(
         src: &Path,
         home: &Path,

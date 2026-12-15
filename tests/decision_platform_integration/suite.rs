@@ -2,7 +2,7 @@
 //! its inputs, and the checks of a run's input and output, which depend on
 //! the content format.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::future::Future;
 use std::hash::{BuildHasher, Hasher, RandomState};
@@ -86,6 +86,9 @@ pub struct Suite {
     pub fixture: PathBuf,
     /// What push reported, since the last [`Suite::take_events`].
     events: Arc<Mutex<Vec<PushEvent>>>,
+    /// The runs that [`Suite::wait`] is waiting for, for a suite that
+    /// times out to name them.
+    waiting: Mutex<BTreeSet<String>>,
     /// Files the stages write and download.
     scratch: TempDir,
     /// The FICO home of the platform, for push's dependency cache.
@@ -132,6 +135,7 @@ impl Suite {
                 .join("tests/decision_platform_integration/fixtures")
                 .join(fixture),
             events,
+            waiting: Mutex::default(),
             scratch: TempDir::new(&format!("integration-{label}")),
             _home: home,
         }
@@ -277,6 +281,7 @@ impl Suite {
     /// platform can still show as running for a moment: then it reads the
     /// run again, a few times.
     pub async fn wait(&self, run_id: &str) -> (RunResult, Option<PathBuf>) {
+        self.waiting.lock().unwrap().insert(run_id.to_owned());
         let output_dir = (self.content == Content::MultiFile).then(|| self.dir("output"));
         let params = RunGetParams {
             polling: Some(polling()),
@@ -292,6 +297,7 @@ impl Suite {
             let status = result.information.metadata.status;
             tries += 1;
             if status.is_terminal() || tries == 10 {
+                self.waiting.lock().unwrap().remove(run_id);
                 return (result, output_dir);
             }
             self.log(&format!(
@@ -299,6 +305,11 @@ impl Suite {
             ));
             tokio::time::sleep(std::time::Duration::from_secs(2)).await;
         }
+    }
+
+    /// The runs that [`Suite::wait`] has not seen end.
+    pub fn waiting(&self) -> Vec<String> {
+        self.waiting.lock().unwrap().iter().cloned().collect()
     }
 
     /// Asserts that the run `run_id`'s input is `expected`: the same JSON,

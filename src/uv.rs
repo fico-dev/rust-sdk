@@ -495,7 +495,7 @@ pub(crate) mod tests {
     /// with `uv` and `uvx` in it.
     pub(crate) fn tar_gz(target: &str, uv: &[u8]) -> Vec<u8> {
         let mut builder = tar::Builder::new(GzEncoder::new(Vec::new(), Compression::default()));
-        for (name, contents) in [("uvx", b"uvx".as_slice()), ("uv", uv)] {
+        for (name, contents) in [("uvx", b"uvx".as_slice()), (binary_name(), uv)] {
             let mut header = tar::Header::new_gnu();
             header.set_size(contents.len() as u64);
             header.set_mode(0o755);

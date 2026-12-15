@@ -7,7 +7,7 @@ use fico_sdk::decision::{ExperimentStatus, StopIntent, TestComparisonSingle};
 
 use crate::environments::Environments;
 use crate::shadow_tests::experiment_runs;
-use crate::suite::Suite;
+use crate::suite::{Suite, polling};
 
 pub async fn run(suite: &Suite, environments: &Environments) {
     let platform = &suite.platform;
@@ -88,23 +88,18 @@ pub async fn run(suite: &Suite, environments: &Environments) {
     // Do some runs to let the switchback test collect data.
     experiment_runs(suite, &environments.first).await;
 
-    // Stop the switchback test.
+    // Stop the switchback test, and wait until it has stopped.
     let params = SwitchbackStopParams {
         intent: StopIntent::Complete,
-        polling: None,
+        polling: Some(polling()),
     };
     platform
         .stop_switchback(workspace_id, &switchback_id, params)
         .await
         .unwrap();
-    let stopped = status(switchback_id.clone()).await;
-    assert!(
-        matches!(
-            stopped,
-            // Stopping is asynchronous: the test may still be stopping.
-            Some(ExperimentStatus::Completed | ExperimentStatus::Stopping)
-        ),
-        "{stopped:?}"
+    assert_eq!(
+        status(switchback_id.clone()).await,
+        Some(ExperimentStatus::Completed)
     );
 
     // The switchback test registered the runs.

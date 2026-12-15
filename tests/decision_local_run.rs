@@ -1449,9 +1449,11 @@ async fn gets_visuals_through_the_tool() {
 
 /// The manifest of a `binary` workspace with JSON input and output, whose
 /// entrypoint is the shell script `main`.
+#[cfg(unix)]
 const SCRIPT_MANIFEST: &str = "type: binary\nfiles: [main]\n";
 
 /// The manifest of a `binary` workspace with multi-file input and output.
+#[cfg(unix)]
 const MULTI_FILE_SCRIPT_MANIFEST: &str = "\
 type: binary
 files: [main]
@@ -1473,12 +1475,14 @@ impl Setup {
     }
 
     /// The information file of the run `run_id`, as JSON.
+    #[cfg(unix)]
     fn information_file(&self, run_id: &str) -> Value {
         let path = self.run_dir(run_id).join(format!("{run_id}.json"));
         serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap()
     }
 
     /// Waits for the run `run_id` to end, and returns it.
+    #[cfg(unix)]
     async fn wait(&self, run_id: &str) -> fico_sdk::decision::RunResult {
         let params = RunGetParams {
             polling: Some(PollingOptions {
@@ -1496,6 +1500,7 @@ impl Setup {
 }
 
 /// A script that echoes its JSON input with its arguments.
+#[cfg(unix)]
 const ECHO: &str = r#"printf '{"input": %s, "args": "%s"}' "$(cat)" "$*""#;
 
 #[cfg(unix)]
@@ -1879,6 +1884,7 @@ async fn compares_runs_through_the_tool() {
 
 /// A workspace that solves a JSON input: it reads `vehicles`, logs to
 /// stderr, and prints its output with metrics and a Plotly asset.
+#[cfg(unix)]
 const SOLVER: &str = r#"input="$(cat)"
 vehicles=$(printf '%s' "$input" | tr -cd '0-9')
 echo "solving for $vehicles vehicles" >&2

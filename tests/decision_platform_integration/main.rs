@@ -89,6 +89,10 @@ async fn run(content: Content) {
         }
         Err(_) => {
             abort.abort();
+            let waiting = suite.waiting();
+            if !waiting.is_empty() {
+                suite.log(&format!("still waiting for {}", waiting.join(", ")));
+            }
             cleanup::after_failure(&suite).await;
             panic!(
                 "the {} suite took more than {} minutes",
