@@ -75,7 +75,8 @@ a `workspace.yaml` manifest, and its local runs live in `.fico/runs/` in it.
   (`scattergeo`, `scattermap`, `scattermapbox`, `choropleth`,
   `choroplethmap`, `choroplethmapbox`, `densitymap`, `densitymapbox`) fetch
   basemaps from external servers, which the console's Content Security
-  Policy blocks.
+  Policy blocks ("Failed to fetch ... violates the document's Content
+  Security Policy").
 - **Options**: every new workspace exposes its user-facing options in
   `workspace.yaml`. A workspace that uses a random seed exposes a
   `random_seed` option (`option_type: int`, not required, no default).
@@ -114,7 +115,9 @@ steps in order, and stop as soon as the model runs.
      `java -jar`), or the executable. The defaults are `./main.py`,
      `./main.jar` and `./main`.
    - `execution.cwd`: the working directory, if the model uses paths
-     relative to a subdirectory.
+     relative to a subdirectory. It only sets where the model runs: the
+     entrypoint, `files` and the `multi-file` paths stay relative to the
+     workspace's directory.
    - Python: `python.pip-requirements`, the existing `requirements.txt` or
      `pyproject.toml`.
    - Java: `pre-push`, the project's own build command (e.g. `mvn package`,
@@ -125,15 +128,18 @@ steps in order, and stop as soon as the model runs.
      a shell, and then `pre-push` through a shell: use `pre-push` for a build
      that needs one, e.g. one that copies the executable into place.
    - `configuration.content.multi-file.input.path`: the directory the model
-     already reads from, relative to the workspace's directory, e.g.
-     `path: data` for a model that reads `data/orders.csv`. **Do not move,
+     already reads from, relative to the workspace's directory even when
+     `execution.cwd` is set: e.g. `path: data` for a model that reads
+     `data/orders.csv`, but `path: src/data` for one that runs in `src/`
+     (`execution.cwd: src`) and reads `data/orders.csv`. **Do not move,
      rename or copy the model's data into an `inputs/` directory**, and do
      not change the paths in the code. Each run puts its input files in the
      directory `input.path` names, so the data directory need not be in
      `files`: a local run takes it from `input_dir`, e.g.
      `input_dir="my-workspace/data"`.
    - `configuration.content.multi-file.output.solutions`, `metrics` and
-     `assets`: the paths the model already writes to.
+     `assets`: the paths the model already writes to, relative to the
+     workspace's directory in the same way.
    - `configuration.options.items`: **only** the parameters the model
      already takes (command-line flags, config values it reads), with **the
      same names** (see [Options at runtime](#options-at-runtime)). A model
@@ -617,6 +623,7 @@ the paths in `workspace.yaml`. Plain `print(...)` works for logs: a
 multi-file workspace's stdout goes to the run's logs.
 
 ```python
+import argparse
 import csv
 import json
 import os
@@ -630,8 +637,15 @@ METRICS_FILE = os.path.join("outputs", "metrics.json")
 ASSETS_FILE = os.path.join("outputs", "assets.json")
 
 
+def parse_options():
+    parser = argparse.ArgumentParser(allow_abbrev=False)
+    parser.add_argument("--my_option", type=int, default=10)  # The default of workspace.yaml.
+    options, _ = parser.parse_known_args()
+    return options
+
+
 def main():
-    options = parse_options()  # The argparse parser above, with --my_option.
+    options = parse_options()
 
     with open(os.path.join(INPUT_DIR, "orders.csv"), newline="") as f:
         orders = list(csv.DictReader(f))
