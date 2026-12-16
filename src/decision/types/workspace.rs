@@ -21,22 +21,17 @@ pub struct Workspace {
     /// Kind of workspace.
     #[serde(rename = "type", default, skip_serializing_if = "Option::is_none")]
     pub workspace_type: Option<WorkspaceType>,
-    /// ID of the environment that runs use by default (API:
+    /// ID of the instance that runs use by default (API:
     /// `default_instance`).
     #[serde(
         rename = "default_instance",
         default,
         skip_serializing_if = "Option::is_none"
     )]
-    pub default_environment_id: Option<String>,
-    /// ID of the environment that experiments use by default (API:
-    /// `default_experiment_instance`).
-    #[serde(
-        rename = "default_experiment_instance",
-        default,
-        skip_serializing_if = "Option::is_none"
-    )]
-    pub default_experiment_environment: Option<String>,
+    pub default_instance_id: Option<String>,
+    /// ID of the instance that experiments use by default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default_experiment_instance: Option<String>,
     /// ID of the marketplace subscription, for a subscription workspace.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub subscription_id: Option<String>,

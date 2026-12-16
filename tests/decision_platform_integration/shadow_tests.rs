@@ -5,10 +5,10 @@ use fico_sdk::decision::platform::{
 };
 use fico_sdk::decision::{ExperimentStatus, StopIntent, TerminationEvents, TestComparison};
 
-use crate::environments::Environments;
+use crate::instances::Instances;
 use crate::suite::{Suite, join_all, polling};
 
-pub async fn run(suite: &Suite, environments: &Environments) {
+pub async fn run(suite: &Suite, instances: &Instances) {
     let platform = &suite.platform;
     let workspace_id = &suite.workspace_id;
     let status = |shadow_id: String| async move {
@@ -20,17 +20,17 @@ pub async fn run(suite: &Suite, environments: &Environments) {
     };
 
     // We can create a shadow test in draft mode. Its baseline is the second
-    // environment: the other stages start their runs at the same time,
+    // instance: the other stages start their runs at the same time,
     // mostly on the first one, the default, and the test would reach its 4
     // runs and end before it is stopped.
-    let (baseline, candidate) = (&environments.second, &environments.first);
+    let (baseline, candidate) = (&instances.second, &instances.first);
     let params = ShadowCreateParams {
         shadow_id: None,
         name: None,
         description: None,
         comparisons: vec![TestComparison {
-            baseline_environment_id: baseline.clone(),
-            candidate_environment_ids: vec![candidate.clone()],
+            baseline_instance_id: baseline.clone(),
+            candidate_instance_ids: vec![candidate.clone()],
         }],
         termination_events: TerminationEvents {
             maximum_runs: 4,
@@ -110,13 +110,13 @@ pub async fn run(suite: &Suite, environments: &Environments) {
         .unwrap();
 }
 
-/// Starts 2 runs on the environment `environment_id`, for an experiment to
+/// Starts 2 runs on the instance `instance_id`, for an experiment to
 /// collect, and waits for them to succeed.
-pub async fn experiment_runs(suite: &Suite, environment_id: &str) {
+pub async fn experiment_runs(suite: &Suite, instance_id: &str) {
     let mut run_ids = Vec::new();
     for _ in 0..2 {
         let params = RunCreateParams {
-            environment_id: Some(environment_id.to_owned()),
+            instance_id: Some(instance_id.to_owned()),
             ..suite.input().create()
         };
         let created = suite

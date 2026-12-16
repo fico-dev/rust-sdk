@@ -58,7 +58,7 @@ fn run_groups() -> Vec<RunGroup> {
     vec![
         RunGroup {
             group_id: "quick".to_owned(),
-            environment_id: "quick-env".to_owned(),
+            instance_id: "quick-env".to_owned(),
             options: Some(BTreeMap::from([(
                 "solve.duration".to_owned(),
                 "5s".to_owned(),
@@ -67,7 +67,7 @@ fn run_groups() -> Vec<RunGroup> {
         },
         RunGroup {
             group_id: "thorough".to_owned(),
-            environment_id: "thorough-env".to_owned(),
+            instance_id: "thorough-env".to_owned(),
             options: None,
             repetitions: Some(2),
         },
@@ -141,7 +141,7 @@ async fn creates_an_ensemble() {
     assert_eq!(ensemble.ensemble_id, "fast-or-cheap");
     assert_eq!(ensemble.workspace_id, "routing");
     assert_eq!(ensemble.run_groups[0].group_id, "quick");
-    assert_eq!(ensemble.run_groups[0].environment_id, "quick-env");
+    assert_eq!(ensemble.run_groups[0].instance_id, "quick-env");
     assert_eq!(ensemble.run_groups[1].repetitions, Some(2));
     let rule = &ensemble.rules[0];
     assert_eq!(rule.rule_id, "cost");
@@ -253,8 +253,8 @@ async fn rejects_bad_run_groups_and_rules_before_any_request() {
     let platform = support::platform(&server);
     let mut no_group_id = run_groups();
     no_group_id[1].group_id = String::new();
-    let mut no_environment = run_groups();
-    no_environment[0].environment_id = String::new();
+    let mut no_instance = run_groups();
+    no_instance[0].instance_id = String::new();
     let mut no_rule_id = rules();
     no_rule_id[0].rule_id = String::new();
     let mut no_path = rules();
@@ -275,9 +275,9 @@ async fn rejects_bad_run_groups_and_rules_before_any_request() {
             "`run_groups[1]` needs a `group_id` (`id`)",
         ),
         (
-            no_environment,
+            no_instance,
             rules(),
-            "`run_groups[0]` needs an `environment_id` (`instance_id`)",
+            "`run_groups[0]` needs an `instance_id`",
         ),
         (
             run_groups(),
@@ -556,8 +556,8 @@ async fn rejects_bad_create_tool_arguments() {
     unknown_objective["rules"][0]["objective"] = json!("balance");
     let mut numeric_option = create_args();
     numeric_option["run_groups"][0]["options"] = json!({ "solve.duration": 5 });
-    let mut without_environment = create_args();
-    without_environment["run_groups"][1]
+    let mut without_instance = create_args();
+    without_instance["run_groups"][1]
         .as_object_mut()
         .unwrap()
         .remove("instance_id");
@@ -565,7 +565,7 @@ async fn rejects_bad_create_tool_arguments() {
         without_rules,
         unknown_objective,
         numeric_option,
-        without_environment,
+        without_instance,
     ] {
         let (result, requests) =
             support::serve_tool(Vec::new(), "decision_platform_ensemble_create", args).await;

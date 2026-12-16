@@ -2,8 +2,8 @@
 
 A **workspace** holds a decision model, such as an optimization model, and
 everything that runs it on the FICO® platform: its **builds** (pushed
-versions of its code), its **environments** (a build and its configuration,
-e.g. `production` and `staging`), its **runs** (an environment's build on an
+versions of its code), its **instances** (a build and its configuration,
+e.g. `production` and `staging`), its **runs** (an instance's build on an
 input), and its **tests**. On this machine, a workspace is a directory with
 a `workspace.yaml` manifest, and its local runs live in `.fico/runs/` in it.
 
@@ -372,18 +372,18 @@ fico_operation_write(name="decision_platform_build_create",
 ```
 
 A push replaces the workspace's code, and a build captures what was pushed.
-Build and environment names need at least 3 characters, and names and
+Build and instance names need at least 3 characters, and names and
 descriptions may not hold `+`, `=`, `@`, `"` or HTML tags.
 
-### 3. Create the environments
+### 3. Create the instances
 
 ```
-fico_operation_write(name="decision_platform_environment_create",
+fico_operation_write(name="decision_platform_instance_create",
                      arguments={"workspace_id": "my-workspace", "build_id": "v1",
-                                "environment_id": "production", "name": "Production"})
-fico_operation_write(name="decision_platform_environment_create",
+                                "instance_id": "production", "name": "Production"})
+fico_operation_write(name="decision_platform_instance_create",
                      arguments={"workspace_id": "my-workspace", "build_id": "v1",
-                                "environment_id": "staging", "name": "Staging"})
+                                "instance_id": "staging", "name": "Staging"})
 ```
 
 Check what exists with `decision_workspace_get`.
@@ -391,8 +391,8 @@ Check what exists with `decision_workspace_get`.
 ### 4. Run every input on the platform
 
 ```
-decision_run_create(workspace_id="my-workspace", environment_id="staging", input={...})
-decision_run_create(workspace_id="my-workspace", environment_id="staging", input_file="my-workspace/inputs/large.json")
+decision_run_create(workspace_id="my-workspace", instance_id="staging", input={...})
+decision_run_create(workspace_id="my-workspace", instance_id="staging", input_file="my-workspace/inputs/large.json")
 ```
 
 ### 5. Create an input set
@@ -400,25 +400,25 @@ decision_run_create(workspace_id="my-workspace", environment_id="staging", input
 ```
 fico_operation_write(name="decision_platform_input_set_create",
                      arguments={"workspace_id": "my-workspace", "name": "Test inputs",
-                                "environment_id": "staging", "maximum_runs": 10})
+                                "instance_id": "staging", "maximum_runs": 10})
 ```
 
 ### 6. Run a scenario test
 
-Compare option values or environments side by side:
+Compare option values or instances side by side:
 
 ```
 decision_scenario_create(workspace_id="my-workspace", input_set_id="<input set ID>",
-                         scenarios=[{"environment_id": "staging", "options": {"duration": ["5s", "30s"]}}])
+                         scenarios=[{"instance_id": "staging", "options": {"duration": ["5s", "30s"]}}])
 ```
 
 ### 7. Run an acceptance test
 
-Check a candidate environment against a baseline:
+Check a candidate instance against a baseline:
 
 ```
-decision_acceptance_create(workspace_id="my-workspace", candidate_environment_id="staging",
-                           baseline_environment_id="production", input_set_id="<input set ID>",
+decision_acceptance_create(workspace_id="my-workspace", candidate_instance_id="staging",
+                           baseline_instance_id="production", input_set_id="<input set ID>",
                            metrics=[{"field": "result_value", "metric_type": "direct-comparison",
                                      "statistic": "mean",
                                      "params": {"operator": "le", "tolerance": {"type": "relative", "value": 5}}}])
@@ -430,11 +430,11 @@ with `decision_get` and kind `acceptance`.
 ### 8. Promote (only with the user's confirmation)
 
 **Always ask the user before you promote a build to production.** Push again,
-create the new build, and point the environment at it:
+create the new build, and point the instance at it:
 
 ```
-fico_operation_destructive(name="decision_platform_environment_update",
-                           arguments={"workspace_id": "my-workspace", "environment_id": "production",
+fico_operation_destructive(name="decision_platform_instance_update",
+                           arguments={"workspace_id": "my-workspace", "instance_id": "production",
                                       "build_id": "<new build ID>"})
 ```
 
@@ -460,6 +460,6 @@ For example, to start a shadow test, search for `shadow create`, then call
 - [ ] `input.json` and an `inputs/` directory with 3 to 5 varied inputs
 - [ ] Local runs succeed with the expected metrics
 - [ ] At least one non-default option tested
-- [ ] Pushed, built, and the environments created
+- [ ] Pushed, built, and the instances created
 - [ ] An acceptance test of staging against production, reviewed
 - [ ] **The user confirmed** before promoting to production

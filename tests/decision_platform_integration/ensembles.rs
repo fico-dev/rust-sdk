@@ -6,10 +6,10 @@ use fico_sdk::decision::{
     RunType, RunTypeConfiguration,
 };
 
-use crate::environments::Environments;
+use crate::instances::Instances;
 use crate::suite::Suite;
 
-pub async fn run(suite: &Suite, environments: &Environments) {
+pub async fn run(suite: &Suite, instances: &Instances) {
     let platform = &suite.platform;
     let workspace_id = &suite.workspace_id;
 
@@ -17,7 +17,7 @@ pub async fn run(suite: &Suite, environments: &Environments) {
     let params = EnsembleCreateParams {
         run_groups: vec![RunGroup {
             group_id: "run-group-1".to_owned(),
-            environment_id: environments.first.clone(),
+            instance_id: instances.first.clone(),
             repetitions: Some(2),
             ..Default::default()
         }],

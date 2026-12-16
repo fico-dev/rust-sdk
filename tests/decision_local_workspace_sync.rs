@@ -182,7 +182,7 @@ fn track_responses(bucket: &MockServer, uploads_per_run: &[usize]) -> Vec<MockRe
 }
 
 /// The answers of [`track_responses`], after the platform workspace's, for
-/// a sync that resolves its default environment: `production`, if any.
+/// a sync that resolves its default instance: `production`, if any.
 fn default_then_track(
     bucket: &MockServer,
     default: Option<&str>,
@@ -308,18 +308,18 @@ async fn syncs_the_runs_that_ended_and_skips_the_others() {
     let done = synced(&result.runs[0].outcome);
     assert_eq!(done.run_id, "run-0");
     assert_eq!(done.workspace_id, "routing-cloud");
-    assert_eq!(done.environment_id, None);
+    assert_eq!(done.instance_id, None);
     assert_eq!(synced(&result.runs[1].outcome).run_id, "run-1");
     let reason = skipped(&result.runs[2].outcome);
     assert!(reason.contains("has not ended"), "{reason}");
     let reason = skipped(&result.runs[3].outcome);
     assert!(reason.contains("has no input"), "{reason}");
-    // Without an environment, a record in any environment of the platform
+    // Without an instance, a record in any instance of the platform
     // workspace counts.
     match &result.runs[4].outcome {
         RunSyncOutcome::AlreadySynced { synced_run, .. } => {
             assert_eq!(synced_run.run_id, "run-old");
-            assert_eq!(synced_run.environment_id.as_deref(), Some("staging"));
+            assert_eq!(synced_run.instance_id.as_deref(), Some("staging"));
         }
         other => panic!("expected an already synced run, got {other:?}"),
     }
@@ -328,7 +328,7 @@ async fn syncs_the_runs_that_ended_and_skips_the_others() {
     assert_eq!(
         sent(&requests),
         [
-            // Once, for the default environment, before the first run.
+            // Once, for the default instance, before the first run.
             "GET /v1/applications/routing-cloud",
             "POST /v1/applications/routing-cloud/runs/uploadurl",
             "POST /v1/applications/routing-cloud/runs/uploadurl",
@@ -339,7 +339,7 @@ async fn syncs_the_runs_that_ended_and_skips_the_others() {
             "POST /v1/applications/routing-cloud/runs?instance_id=production",
         ]
     );
-    // No environment: the default one.
+    // No instance: the default one.
     assert_eq!(
         body(&requests[4]),
         json!({
@@ -413,13 +413,13 @@ async fn sends_nothing_the_second_time() {
         .unwrap();
     let record = synced(&first.runs[0].outcome).clone();
     assert_eq!(server.requests().len(), 5);
-    // Without a default environment: none, for the platform's fallback.
+    // Without a default instance: none, for the platform's fallback.
     assert_eq!(
         server.requests()[4].target,
         "/v1/applications/routing-cloud/runs"
     );
 
-    // Not even the workspace: no run needs its environment.
+    // Not even the workspace: no run needs its instance.
     let second = setup
         .sync(&platform, WorkspaceSyncParams::default())
         .await
@@ -436,7 +436,7 @@ async fn sends_nothing_the_second_time() {
 }
 
 #[tokio::test]
-async fn syncs_multi_file_runs_with_metrics_and_assets_to_an_environment() {
+async fn syncs_multi_file_runs_with_metrics_and_assets_to_an_instance() {
     let setup = Setup::new(MULTI_FILE_MANIFEST);
     let run_id = "local-files";
     setup.write_information(run_id, &information(run_id, "succeeded", "multi-file", 1));
@@ -453,7 +453,7 @@ async fn syncs_multi_file_runs_with_metrics_and_assets_to_an_environment() {
         r#"{"assets": [{"name": "map", "content_type": "json"}]}"#,
     );
     setup.write(run_id, "logs/logs.log", "solving\n");
-    // Synced before, but to another environment.
+    // Synced before, but to another instance.
     let mut before = setup.information(run_id);
     before["synced_runs"] = json!([{
         "run_id": "run-old",
@@ -467,12 +467,12 @@ async fn syncs_multi_file_runs_with_metrics_and_assets_to_an_environment() {
     let server = MockServer::start(track_responses(&bucket, &[5])).await;
     let platform = support::platform(&server);
     let params = WorkspaceSyncParams {
-        environment_id: Some("staging".to_owned()),
+        instance_id: Some("staging".to_owned()),
         ..WorkspaceSyncParams::default()
     };
     let result = setup.sync(&platform, params).await.unwrap();
     let record = synced(&result.runs[0].outcome);
-    assert_eq!(record.environment_id.as_deref(), Some("staging"));
+    assert_eq!(record.instance_id.as_deref(), Some("staging"));
 
     let requests = server.requests();
     assert_eq!(requests.len(), 6, "{:?}", sent(&requests));
@@ -521,9 +521,9 @@ async fn syncs_multi_file_runs_with_metrics_and_assets_to_an_environment() {
         json!({ "run_id": "run-0", "app_id": "routing-cloud", "instance_id": "staging" })
     );
 
-    // Synced to that environment now, so the next sync to it sends nothing.
+    // Synced to that instance now, so the next sync to it sends nothing.
     let params = WorkspaceSyncParams {
-        environment_id: Some("staging".to_owned()),
+        instance_id: Some("staging".to_owned()),
         ..WorkspaceSyncParams::default()
     };
     let again = setup.sync(&platform, params).await.unwrap();
@@ -535,7 +535,7 @@ async fn syncs_multi_file_runs_with_metrics_and_assets_to_an_environment() {
 }
 
 #[tokio::test]
-async fn reads_default_as_no_environment() {
+async fn reads_default_as_no_instance() {
     let setup = Setup::new(JSON_MANIFEST);
     setup.json_run("local-done", "succeeded", 1);
     let bucket = bucket(6).await;
@@ -545,25 +545,25 @@ async fn reads_default_as_no_environment() {
         .sync(&platform, WorkspaceSyncParams::default())
         .await
         .unwrap();
-    // `default` is the environment a sync without one records the run in,
+    // `default` is the instance a sync without one records the run in,
     // so the run is not tracked there twice.
-    let params = |environment_id: &str| WorkspaceSyncParams {
-        environment_id: Some(environment_id.to_owned()),
+    let params = |instance_id: &str| WorkspaceSyncParams {
+        instance_id: Some(instance_id.to_owned()),
         ..WorkspaceSyncParams::default()
     };
     let again = setup.sync(&platform, params("default")).await.unwrap();
     match &again.runs[0].outcome {
         RunSyncOutcome::AlreadySynced { synced_run, .. } => {
             assert_eq!(synced_run.run_id, "run-0");
-            assert_eq!(synced_run.environment_id, None);
+            assert_eq!(synced_run.instance_id, None);
         }
         other => panic!("expected an already synced run, got {other:?}"),
     }
     assert_eq!(server.requests().len(), 5);
-    // Another environment is not the default one, and is not resolved.
+    // Another instance is not the default one, and is not resolved.
     let staging = setup.sync(&platform, params("staging")).await.unwrap();
     let record = synced(&staging.runs[0].outcome);
-    assert_eq!(record.environment_id.as_deref(), Some("staging"));
+    assert_eq!(record.instance_id.as_deref(), Some("staging"));
     assert_eq!(server.requests().len(), 9);
     assert_eq!(
         server.requests()[8].target,
@@ -582,14 +582,14 @@ async fn syncs_only_the_runs_asked_for_in_their_order() {
     let platform = support::platform(&server);
     let params = WorkspaceSyncParams {
         run_ids: vec!["local-c".to_owned(), "local-a".to_owned()],
-        environment_id: Some(String::new()),
+        instance_id: Some(String::new()),
     };
     let result = setup.sync(&platform, params).await.unwrap();
     let run_ids: Vec<&str> = result.runs.iter().map(|run| run.run_id.as_str()).collect();
     assert_eq!(run_ids, ["local-c", "local-a"]);
-    // An empty environment is none: the default one, here the platform's
+    // An empty instance is none: the default one, here the platform's
     // fallback, since the workspace has none.
-    assert_eq!(synced(&result.runs[0].outcome).environment_id, None);
+    assert_eq!(synced(&result.runs[0].outcome).instance_id, None);
     assert_eq!(
         server.requests()[4].target,
         "/v1/applications/routing-cloud/runs"
@@ -711,7 +711,7 @@ async fn stops_when_the_platform_workspace_does_not_exist() {
         .sync(&platform, WorkspaceSyncParams::default())
         .await
         .unwrap_err();
-    // The default environment's read is the first request, so nothing is
+    // The default instance's read is the first request, so nothing is
     // uploaded.
     assert!(matches!(err, Error::Status { status: 404, .. }), "{err:?}");
     assert_eq!(
@@ -771,7 +771,7 @@ async fn serves_the_sync_tool() {
         "src": setup.src,
         "platform_workspace_id": "routing-cloud",
         "run_ids": ["local-done"],
-        "environment_id": "staging",
+        "instance_id": "staging",
     });
     let result = support::call_tool(cx.clone(), "decision_local_workspace_sync", args)
         .await

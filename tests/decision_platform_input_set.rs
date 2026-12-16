@@ -17,7 +17,7 @@ fn input_set_json() -> Value {
     json!({
         "id": "last-week",
         "name": "Last week",
-        "description": "Runs of the production environment.",
+        "description": "Runs of the production instance.",
         "app_id": "routing",
         "created_at": "2026-10-01T12:00:00.123456789Z",
         "input_ids": ["run-1", "run-2"],
@@ -51,13 +51,13 @@ fn managed_input(managed_input_id: &str) -> ManagedInput {
 }
 
 #[tokio::test]
-async fn creates_an_input_set_from_an_environment() {
+async fn creates_an_input_set_from_an_instance() {
     let server = MockServer::start(vec![MockResponse::json(200, input_set_json())]).await;
     let params = InputSetCreateParams {
         input_set_id: Some("last-week".to_owned()),
         name: Some("Last week".to_owned()),
-        description: Some("Runs of the production environment.".to_owned()),
-        environment_id: Some("production".to_owned()),
+        description: Some("Runs of the production instance.".to_owned()),
+        instance_id: Some("production".to_owned()),
         start_time: Some("2026-09-24T00:00:00Z".to_owned()),
         end_time: Some("2026-10-01T00:00:00.5-05:00".to_owned()),
         maximum_runs: Some(10),
@@ -80,7 +80,7 @@ async fn creates_an_input_set_from_an_environment() {
         json!({
             "id": "last-week",
             "name": "Last week",
-            "description": "Runs of the production environment.",
+            "description": "Runs of the production instance.",
             "instance_id": "production",
             "start_time": "2026-09-24T00:00:00Z",
             "end_time": "2026-10-01T00:00:00.5-05:00",
@@ -94,7 +94,7 @@ async fn creates_an_input_set_from_an_environment() {
 }
 
 #[tokio::test]
-async fn creates_an_input_set_from_the_default_environment() {
+async fn creates_an_input_set_from_the_default_instance() {
     for (workspace, expected) in [
         (
             json!({ "id": "routing", "default_instance": "production" }),
@@ -109,7 +109,7 @@ async fn creates_an_input_set_from_the_default_environment() {
         .await;
         let params = InputSetCreateParams {
             input_set_id: Some("last-week".to_owned()),
-            environment_id: Some("default".to_owned()),
+            instance_id: Some("default".to_owned()),
             ..Default::default()
         };
         support::platform(&server)
@@ -188,7 +188,7 @@ async fn names_a_new_input_set_after_its_id() {
     let params = InputSetCreateParams {
         input_set_id: Some("last-week".to_owned()),
         name: Some(String::new()),
-        environment_id: Some("prod".to_owned()),
+        instance_id: Some("prod".to_owned()),
         ..Default::default()
     };
     support::platform(&server)
@@ -238,15 +238,15 @@ async fn needs_one_source_and_inputs_within_the_limits() {
                 .collect(),
         )
     };
-    let none = "set one source: `environment_id` (with a time range), `run_ids` or `inputs`";
-    let two = "set only one source: `environment_id` (with a time range), `run_ids` or `inputs`";
+    let none = "set one source: `instance_id` (with a time range), `run_ids` or `inputs`";
+    let two = "set only one source: `instance_id` (with a time range), `run_ids` or `inputs`";
     let cases = [
         (InputSetCreateParams::default(), none.to_owned()),
         (
             InputSetCreateParams {
                 run_ids: Some(Vec::new()),
                 inputs: Some(Vec::new()),
-                environment_id: Some(String::new()),
+                instance_id: Some(String::new()),
                 ..Default::default()
             },
             none.to_owned(),
@@ -261,7 +261,7 @@ async fn needs_one_source_and_inputs_within_the_limits() {
         ),
         (
             InputSetCreateParams {
-                environment_id: Some("prod".to_owned()),
+                instance_id: Some("prod".to_owned()),
                 run_ids: run_ids(1),
                 ..Default::default()
             },
@@ -291,7 +291,7 @@ async fn needs_one_source_and_inputs_within_the_limits() {
         ),
         (
             InputSetCreateParams {
-                environment_id: Some("prod".to_owned()),
+                instance_id: Some("prod".to_owned()),
                 maximum_runs: Some(1_001),
                 ..Default::default()
             },
@@ -351,7 +351,7 @@ async fn leaves_out_empty_times() {
     let server = MockServer::start(vec![MockResponse::json(200, input_set_json())]).await;
     let params = InputSetCreateParams {
         input_set_id: Some("last-week".to_owned()),
-        environment_id: Some("production".to_owned()),
+        instance_id: Some("production".to_owned()),
         start_time: Some(String::new()),
         end_time: Some(String::new()),
         ..Default::default()

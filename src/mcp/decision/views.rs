@@ -12,12 +12,12 @@ use serde_json::{Map, Value, json};
 
 use crate::decision::compare::unwrapped_metrics;
 use crate::decision::{
-    AcceptanceTest, Build, EnsembleDefinition, Environment, InputSet, ManagedInput, Metric,
+    AcceptanceTest, Build, EnsembleDefinition, InputSet, Instance, ManagedInput, Metric,
     MetricResult, Run, RunComparison, RunInformation, RunType, ScenarioTest, ScenarioTestMetadata,
     SecretsCollectionSummary, ShadowTest, SwitchbackTest, Workspace,
 };
 
-/// Names of the environments or builds of a workspace, by ID.
+/// Names of the instances or builds of a workspace, by ID.
 pub(super) type Names = BTreeMap<String, String>;
 
 /// Most runs of a test that a result lists one by one.
@@ -61,10 +61,7 @@ pub(super) fn workspace(workspace: &Workspace) -> Value {
         ("workspace_id", json!(workspace.workspace_id)),
         ("name", json!(workspace.name)),
         ("description", json!(workspace.description)),
-        (
-            "default_environment_id",
-            json!(workspace.default_environment_id),
-        ),
+        ("default_instance_id", json!(workspace.default_instance_id)),
     ]))
 }
 
@@ -78,24 +75,24 @@ pub(super) fn build(build: &Build) -> Value {
     ]))
 }
 
-/// An environment, with the name of the build it runs from `builds`.
+/// An instance, with the name of the build it runs from `builds`.
 ///
 /// Its `options` are always there, `{}` when it sets none, so that an
 /// agent never has to look further to tell that it has none.
-pub(super) fn environment(environment: &Environment, builds: &Names) -> Value {
-    let configuration = &environment.configuration;
+pub(super) fn instance(instance: &Instance, builds: &Names) -> Value {
+    let configuration = &instance.configuration;
     let mut result = object([
-        ("environment_id", json!(environment.environment_id)),
-        ("name", json!(environment.name)),
-        ("description", json!(environment.description)),
-        ("build_id", json!(environment.build_id)),
-        ("build_name", name_of(builds, &environment.build_id)),
+        ("instance_id", json!(instance.instance_id)),
+        ("name", json!(instance.name)),
+        ("description", json!(instance.description)),
+        ("build_id", json!(instance.build_id)),
+        ("build_name", name_of(builds, &instance.build_id)),
         ("execution_class", json!(configuration.execution_class)),
         (
             "secrets_collection_id",
             json!(configuration.secrets_collection_id),
         ),
-        ("locked", json!(environment.locked.then_some(true))),
+        ("locked", json!(instance.locked.then_some(true))),
     ]);
     let options = configuration.options.clone().unwrap_or_default();
     result.insert("options".to_owned(), json!(options));
@@ -108,9 +105,9 @@ fn metrics(metrics: Option<&Map<String, Value>>) -> Value {
     unwrapped_metrics(metrics).map_or(Value::Null, |metrics| json!(metrics))
 }
 
-/// A run's information, platform or local, with the name of its environment
-/// from `environments`.
-pub(super) fn run(information: &RunInformation, environments: &Names) -> Map<String, Value> {
+/// A run's information, platform or local, with the name of its instance
+/// from `instances`.
+pub(super) fn run(information: &RunInformation, instances: &Names) -> Map<String, Value> {
     let metadata = &information.metadata;
     let format = &metadata.format;
     let input_format = format.format_input.input_type;
@@ -138,11 +135,8 @@ pub(super) fn run(information: &RunInformation, environments: &Names) -> Map<Str
             run_type.map_or(Value::Null, |run_type| wire(&run_type)),
         ),
         ("workspace_id", json!(metadata.workspace_id)),
-        ("environment_id", json!(metadata.environment_id)),
-        (
-            "environment_name",
-            name_of(environments, &metadata.environment_id),
-        ),
+        ("instance_id", json!(metadata.instance_id)),
+        ("instance_name", name_of(instances, &metadata.instance_id)),
         ("build_id", json!(metadata.build_id)),
         ("created_at", json!(metadata.created_at)),
         ("duration_ms", json!(metadata.duration)),
@@ -166,9 +160,9 @@ pub(super) fn run(information: &RunInformation, environments: &Names) -> Map<Str
     ])
 }
 
-/// A run, as run lists show it, with the name of its environment from
-/// `environments`.
-pub(super) fn run_item(run: &Run, environments: &Names) -> Value {
+/// A run, as run lists show it, with the name of its instance from
+/// `instances`.
+pub(super) fn run_item(run: &Run, instances: &Names) -> Value {
     let metrics = run.metrics.as_ref().and_then(|metrics| {
         let indicators = metrics.indicators.as_ref()?;
         let values = indicators
@@ -181,11 +175,8 @@ pub(super) fn run_item(run: &Run, environments: &Names) -> Value {
         ("name", json!(run.name)),
         ("status", wire(&run.status)),
         ("created_at", json!(run.created_at)),
-        ("environment_id", json!(run.environment_id)),
-        (
-            "environment_name",
-            name_of(environments, &run.environment_id),
-        ),
+        ("instance_id", json!(run.instance_id)),
+        ("instance_name", name_of(instances, &run.instance_id)),
         ("build_id", json!(run.build_id)),
         ("metrics", json!(metrics)),
     ]))
@@ -221,7 +212,7 @@ pub(super) fn comparison(comparison: &RunComparison) -> Value {
 }
 
 /// The value of a metric's statistic in `statistics`, the statistics of one
-/// environment of an acceptance test.
+/// instance of an acceptance test.
 fn statistic(statistics: &Value, statistic: &Value) -> Value {
     let Some(name) = statistic.as_str() else {
         return Value::Null;
@@ -247,7 +238,7 @@ fn metric(metric: &Metric) -> Map<String, Value> {
 }
 
 /// The result of a metric of an acceptance test: the statistic of each
-/// environment, and whether the candidate passed.
+/// instance, and whether the candidate passed.
 fn metric_result(result: &MetricResult) -> Value {
     let mut fields = metric(&result.metric);
     let statistic_name = wire(&result.metric.statistic);
@@ -277,12 +268,12 @@ pub(super) fn acceptance_item(test: &AcceptanceTest) -> Value {
         ("status", wire(&test.status)),
         ("created_at", json!(test.created_at)),
         (
-            "candidate_environment_id",
-            json!(test.candidate.as_ref().map(|env| &env.environment_id)),
+            "candidate_instance_id",
+            json!(test.candidate.as_ref().map(|env| &env.instance_id)),
         ),
         (
-            "baseline_environment_id",
-            json!(test.control.as_ref().map(|env| &env.environment_id)),
+            "baseline_instance_id",
+            json!(test.control.as_ref().map(|env| &env.instance_id)),
         ),
         (
             "passed",
@@ -291,18 +282,15 @@ pub(super) fn acceptance_item(test: &AcceptanceTest) -> Value {
     ]))
 }
 
-/// An acceptance test with its results, with environment names from
-/// `environments`.
-pub(super) fn acceptance(test: &AcceptanceTest, environments: &Names) -> Value {
-    let side = |env: Option<&crate::decision::ComparisonEnvironment>| {
-        env.map(|env| {
+/// An acceptance test with its results, with instance names from
+/// `instances`.
+pub(super) fn acceptance(test: &AcceptanceTest, instances: &Names) -> Value {
+    let side = |instance: Option<&crate::decision::ComparisonInstance>| {
+        instance.map(|instance| {
             Value::Object(object([
-                ("environment_id", json!(env.environment_id)),
-                (
-                    "environment_name",
-                    name_of(environments, &env.environment_id),
-                ),
-                ("build_id", json!(env.build_id)),
+                ("instance_id", json!(instance.instance_id)),
+                ("instance_name", name_of(instances, &instance.instance_id)),
+                ("build_id", json!(instance.build_id)),
             ]))
         })
     };
@@ -351,7 +339,7 @@ fn test_runs(runs: Option<&Vec<Run>>) -> Value {
             Value::Object(object([
                 ("run_id", json!(run.id)),
                 ("status", wire(&run.status)),
-                ("environment_id", json!(run.environment_id)),
+                ("instance_id", json!(run.instance_id)),
                 ("scenario_id", json!(run.scenario_id)),
                 ("option_set", json!(run.option_set)),
                 ("repetition", json!(run.repetition)),
@@ -417,7 +405,7 @@ pub(super) fn scenario(test: &ScenarioTest) -> Value {
         ("status", wire(&test.status)),
         ("created_at", json!(test.created_at)),
         ("input_set_id", json!(test.input_set_id)),
-        ("environment_ids", json!(test.environment_ids)),
+        ("instance_ids", json!(test.instance_ids)),
         ("option_sets", json!(test.option_sets)),
         ("requested_runs", json!(test.number_of_requested_runs)),
         ("completed_runs", json!(test.number_of_completed_runs)),

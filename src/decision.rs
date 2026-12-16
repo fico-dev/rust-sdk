@@ -1,4 +1,4 @@
-//! The `decision` capability: workspaces, builds, environments, runs and
+//! The `decision` capability: workspaces, builds, instances, runs and
 //! experiments, on the FICO® platform and on this machine.
 //!
 //! [`Platform`](platform::Platform) works on the platform and
@@ -9,8 +9,7 @@
 //! it reads the run's input and options and writes its output.
 //!
 //! Rust names use the decision nouns, and JSON uses the platform API's
-//! names: a workspace is an application, a build is a version and an
-//! environment is an instance.
+//! names: a workspace is an application and a build is a version.
 //!
 //! # Examples
 //!
@@ -48,9 +47,9 @@ pub use self::types::acceptance::*;
 pub use self::types::account::*;
 pub use self::types::build::*;
 pub use self::types::ensemble::*;
-pub use self::types::environment::*;
 pub use self::types::experiment::*;
 pub use self::types::input_set::*;
+pub use self::types::instance::*;
 pub use self::types::integration::*;
 pub use self::types::local_workspace::*;
 pub use self::types::manifest::*;

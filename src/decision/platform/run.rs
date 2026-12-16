@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use super::data::{pack_dir, read_file, set};
-use super::{LATEST_ENVIRONMENT_ID, Platform};
+use super::{LATEST_INSTANCE_ID, Platform};
 use crate::decision::archive::unpack;
 use crate::decision::clone::{clone_description, clone_name, cloned_options};
 use crate::decision::compare::{check_run_ids, compare};
@@ -68,10 +68,10 @@ pub struct RunCreateParams {
     /// exactly one of `input`, `input_file`, `input_dir`, `managed_input_id`
     /// and `upload_id`.
     pub upload_id: Option<String>,
-    /// ID of the environment to run in. Defaults to the workspace's default
-    /// environment, which `default` names too. Ensemble runs take no
-    /// environment: their definition sets one per run group.
-    pub environment_id: Option<String>,
+    /// ID of the instance to run in. Defaults to the workspace's default
+    /// instance, which `default` names too. Ensemble runs take no
+    /// instance: their definition sets one per run group.
+    pub instance_id: Option<String>,
     /// Name of the run.
     pub name: Option<String>,
     /// Description of the run.
@@ -82,7 +82,7 @@ pub struct RunCreateParams {
     /// Configuration of the run. When it sets no format, the format follows
     /// the input: `multi-file` for a directory or a tar.gz, the managed
     /// input's own format, and `json` for JSON. For an `upload_id`, the
-    /// platform takes the environment's or the build's. An ensemble run needs
+    /// platform takes the instance's or the build's. An ensemble run needs
     /// `run_type.definition_id`, and a definition ID with no run type makes
     /// an ensemble run.
     pub configuration: Option<RunConfiguration>,
@@ -203,10 +203,10 @@ pub struct RunCloneParams {
     /// most one of `input`, `input_file`, `input_dir`, `managed_input_id`
     /// and `upload_id`.
     pub upload_id: Option<String>,
-    /// ID of the environment to run in. Defaults to the cloned run's.
-    /// `default` names the workspace's default environment. Ensemble runs
-    /// take no environment: their definition sets one per run group.
-    pub environment_id: Option<String>,
+    /// ID of the instance to run in. Defaults to the cloned run's.
+    /// `default` names the workspace's default instance. Ensemble runs
+    /// take no instance: their definition sets one per run group.
+    pub instance_id: Option<String>,
     /// Name of the run, cut to 128 characters. Defaults to the cloned run's
     /// name, or its ID if it has none, followed by ` clone`.
     pub name: Option<String>,
@@ -246,12 +246,12 @@ pub struct RunTrackParams {
     /// The run to record: its status, input, output, logs, metrics and
     /// assets.
     pub tracked_run: TrackedRun,
-    /// ID of the environment to record the run in. Defaults to `latest`.
-    /// `default` names the workspace's default environment; for a workspace
+    /// ID of the instance to record the run in. Defaults to `latest`.
+    /// `default` names the workspace's default instance; for a workspace
     /// without one, the platform records the run in its reserved `devint`,
     /// which needs no push.
     #[serde(default)]
-    pub environment_id: Option<String>,
+    pub instance_id: Option<String>,
     /// Format of the run's input and output: `json`, or `multi-file` for
     /// input and output directories. Defaults to `multi-file` when the input
     /// is a directory, and to `json` otherwise.
@@ -644,9 +644,9 @@ impl Platform {
     /// presigned PUT whose read limit grows with the upload's size, as
     /// [`Platform::upload_data`] says. For
     /// `params.managed_input_id`, the managed input is read first, for its
-    /// format. For the environment
-    /// [`DEFAULT_ENVIRONMENT_ID`](super::DEFAULT_ENVIRONMENT_ID), the
-    /// workspace is read first, for its default environment.
+    /// format. For the instance
+    /// [`DEFAULT_INSTANCE_ID`](super::DEFAULT_INSTANCE_ID), the
+    /// workspace is read first, for its default instance.
     ///
     /// # Errors
     ///
@@ -681,15 +681,15 @@ impl Platform {
         })?;
         let ensemble = check_configuration(&mut configuration)?;
         let (input, format) = load_input(source).await?;
-        let environment_id = self
-            .run_environment(workspace_id, params.environment_id.as_deref(), ensemble)
+        let instance_id = self
+            .run_instance(workspace_id, params.instance_id.as_deref(), ensemble)
             .await?;
         if configuration.format.is_none() {
             configuration.format = self.input_format(workspace_id, &input, format).await?;
         }
         let run = NewRun {
             input,
-            environment_id: environment_id.as_deref(),
+            instance_id: instance_id.as_deref(),
             ensemble,
             name: params.name.as_deref(),
             description: params.description.as_deref(),
@@ -704,7 +704,7 @@ impl Platform {
     /// Starts a run with the input and configuration of an existing run.
     ///
     /// What `params` sets replaces the cloned run's, read with
-    /// [`Platform::get_run_information`]: the input, the environment, the
+    /// [`Platform::get_run_information`]: the input, the instance, the
     /// name and description (each cut, or defaulted, as for a local clone),
     /// the options, and each field of the configuration on its own. The new
     /// run records the cloned run's ID in its `tracking.cloned_run_id`.
@@ -720,8 +720,8 @@ impl Platform {
     /// A new input replaces the cloned run's managed input, an unset queuing
     /// setting keeps the cloned run's, a definition ID with no run type makes
     /// an ensemble run, and an `upload_id` skips reading the cloned run's
-    /// input. The environment
-    /// [`DEFAULT_ENVIRONMENT_ID`](super::DEFAULT_ENVIRONMENT_ID) is resolved
+    /// input. The instance
+    /// [`DEFAULT_INSTANCE_ID`](super::DEFAULT_INSTANCE_ID) is resolved
     /// as [`Platform::create_run`] does.
     ///
     /// # Errors
@@ -785,18 +785,18 @@ impl Platform {
             false => params.options,
         };
         // Only a given ID is resolved: the cloned run's is the one it ran on.
-        let environment_id = match non_empty(params.environment_id.as_deref()) {
-            Some(environment_id) => {
-                self.run_environment(workspace_id, Some(environment_id), ensemble)
+        let instance_id = match non_empty(params.instance_id.as_deref()) {
+            Some(instance_id) => {
+                self.run_instance(workspace_id, Some(instance_id), ensemble)
                     .await?
             }
-            None => non_empty(Some(&metadata.environment_id)).map(str::to_owned),
+            None => non_empty(Some(&metadata.instance_id)).map(str::to_owned),
         };
         let name = clone_name(params.name.as_deref(), &cloned);
         let description = clone_description(params.description.as_deref(), &cloned);
         let run = NewRun {
             input,
-            environment_id: environment_id.as_deref(),
+            instance_id: instance_id.as_deref(),
             ensemble,
             name: Some(&name),
             description: Some(&description),
@@ -856,8 +856,8 @@ impl Platform {
     /// Directories are uploaded as a tar.gz. Every file is read, and every
     /// directory packed, before any request. Returns the new run's ID.
     ///
-    /// The environment defaults to `latest`, and
-    /// [`DEFAULT_ENVIRONMENT_ID`](super::DEFAULT_ENVIRONMENT_ID) is resolved
+    /// The instance defaults to `latest`, and
+    /// [`DEFAULT_INSTANCE_ID`](super::DEFAULT_INSTANCE_ID) is resolved
     /// before the uploads, as [`Platform::create_run`] does.
     ///
     /// # Errors
@@ -885,23 +885,20 @@ impl Platform {
         }
         let parts = TrackedParts::read(run, params.content_format).await?;
         // Before the uploads, so that a failure leaves none behind.
-        let environment_id =
-            non_empty(params.environment_id.as_deref()).unwrap_or(LATEST_ENVIRONMENT_ID);
-        let environment_id = self
-            .resolve_environment(workspace_id, environment_id)
-            .await?;
-        self.track_parts(workspace_id, &params, parts, environment_id.as_deref())
+        let instance_id = non_empty(params.instance_id.as_deref()).unwrap_or(LATEST_INSTANCE_ID);
+        let instance_id = self.resolve_instance(workspace_id, instance_id).await?;
+        self.track_parts(workspace_id, &params, parts, instance_id.as_deref())
             .await
     }
 
-    /// As [`Platform::track_run`], with the environment already resolved
-    /// by [`Platform::resolve_environment`]: `None` sends none, for the
-    /// platform's fallback. `params.environment_id` is not read.
+    /// As [`Platform::track_run`], with the instance already resolved
+    /// by [`Platform::resolve_instance`]: `None` sends none, for the
+    /// platform's fallback. `params.instance_id` is not read.
     pub(crate) async fn track_run_in(
         &self,
         workspace_id: &str,
         params: RunTrackParams,
-        environment_id: Option<&str>,
+        instance_id: Option<&str>,
     ) -> Result<RunCreated> {
         api_path(&["v1", "applications", workspace_id, "runs"])?;
         let run = &params.tracked_run;
@@ -909,11 +906,11 @@ impl Platform {
             return Err(invalid("`error` is only for runs that failed"));
         }
         let parts = TrackedParts::read(run, params.content_format).await?;
-        self.track_parts(workspace_id, &params, parts, environment_id)
+        self.track_parts(workspace_id, &params, parts, instance_id)
             .await
     }
 
-    /// Records `params.tracked_run`, read into `parts`, in `environment_id`,
+    /// Records `params.tracked_run`, read into `parts`, in `instance_id`,
     /// already resolved, or in the platform's fallback when it is `None`, as
     /// [`Platform::track_run`] does.
     async fn track_parts(
@@ -921,7 +918,7 @@ impl Platform {
         workspace_id: &str,
         params: &RunTrackParams,
         parts: TrackedParts,
-        environment_id: Option<&str>,
+        instance_id: Option<&str>,
     ) -> Result<RunCreated> {
         let run = &params.tracked_run;
 
@@ -955,7 +952,7 @@ impl Platform {
         };
         let run = NewRun {
             input: BodyInput::UploadId(&input_upload_id),
-            environment_id,
+            instance_id,
             ensemble: false,
             name: run.name.as_deref(),
             description: run.description.as_deref(),
@@ -967,18 +964,18 @@ impl Platform {
         self.start_run(workspace_id, run).await
     }
 
-    /// The environment to start a run in: none for an ensemble run, which
-    /// takes none, or for an unset or empty `environment_id`, and otherwise
-    /// `environment_id`, resolved by [`Platform::resolve_environment`].
-    async fn run_environment(
+    /// The instance to start a run in: none for an ensemble run, which
+    /// takes none, or for an unset or empty `instance_id`, and otherwise
+    /// `instance_id`, resolved by [`Platform::resolve_instance`].
+    async fn run_instance(
         &self,
         workspace_id: &str,
-        environment_id: Option<&str>,
+        instance_id: Option<&str>,
         ensemble: bool,
     ) -> Result<Option<String>> {
-        match non_empty(environment_id) {
-            Some(environment_id) if !ensemble => {
-                self.resolve_environment(workspace_id, environment_id).await
+        match non_empty(instance_id) {
+            Some(instance_id) if !ensemble => {
+                self.resolve_instance(workspace_id, instance_id).await
             }
             _ => Ok(None),
         }
@@ -1062,12 +1059,12 @@ impl Platform {
             BodyInput::ManagedInput(managed_input_id) => body.input_id = Some(managed_input_id),
         }
         let mut request = self.client.post(path).json(&body);
-        // The platform ignores the environment of an ensemble run, and uses
+        // The platform ignores the instance of an ensemble run, and uses
         // the workspace's default one when there is none.
-        if let Some(environment_id) = non_empty(run.environment_id)
+        if let Some(instance_id) = non_empty(run.instance_id)
             && !run.ensemble
         {
-            request = request.query(&[("instance_id", environment_id)]);
+            request = request.query(&[("instance_id", instance_id)]);
         }
         request.send_json().await
     }
@@ -1094,9 +1091,9 @@ enum RunInput<'a> {
 struct NewRun<'a> {
     /// How the request body carries its input.
     input: BodyInput<'a>,
-    /// ID of its environment, if any.
-    environment_id: Option<&'a str>,
-    /// Whether it is an ensemble run, which takes no environment.
+    /// ID of its instance, if any.
+    instance_id: Option<&'a str>,
+    /// Whether it is an ensemble run, which takes no instance.
     ensemble: bool,
     name: Option<&'a str>,
     description: Option<&'a str>,
@@ -1232,7 +1229,7 @@ async fn load_input(source: RunInput<'_>) -> Result<(BodyInput<'_>, Option<Forma
             (BodyInput::ManagedInput(managed_input_id), None)
         }
         // The format is left to the platform: it takes the format of the
-        // environment or the build, and rejects one that differs from the
+        // instance or the build, and rejects one that differs from the
         // build's.
         RunInput::UploadId(upload_id) => (BodyInput::UploadId(upload_id), None),
     })
@@ -1247,7 +1244,7 @@ async fn load_input(source: RunInput<'_>) -> Result<(BodyInput<'_>, Option<Forma
 /// runs: the platform sets the type of tracked runs and ensemble children
 /// itself, and rejects them in a new run. A tracked run's `external`
 /// execution class is not kept either, so the clone runs on the
-/// environment's.
+/// instance's.
 fn clone_configuration(overrides: RunConfiguration, metadata: &Metadata) -> RunConfiguration {
     let RunConfiguration {
         execution_class,

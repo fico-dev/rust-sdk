@@ -1,7 +1,7 @@
 //! Run types, shared by platform and local runs.
 //!
 //! Fields use the API's names, except for the decision nouns
-//! (`workspace_id`, `environment_id`, `build_id`, `status`) and the fields
+//! (`workspace_id`, `instance_id`, `build_id`, `status`) and the fields
 //! whose docs give an API name. On the wire they keep the API's names.
 
 use std::collections::BTreeMap;
@@ -328,10 +328,10 @@ pub struct Run {
     /// ID of the workspace of the run (API: `application_id`).
     #[serde(rename = "application_id")]
     pub workspace_id: String,
-    /// ID of the environment the run ran in (API:
+    /// ID of the instance the run ran in (API:
     /// `application_instance_id`).
     #[serde(rename = "application_instance_id")]
-    pub environment_id: String,
+    pub instance_id: String,
     /// ID of the build the run ran (API: `application_version_id`).
     #[serde(rename = "application_version_id")]
     pub build_id: String,
@@ -506,7 +506,7 @@ pub struct OptionsSummaryItem {
     pub name: String,
     /// Value of the option.
     pub value: Value,
-    /// Where the value came from: the run, its environment or its build.
+    /// Where the value came from: the run, its instance or its build.
     pub source: String,
 }
 
@@ -529,7 +529,7 @@ pub struct RunTrackingMetadata {
 pub struct OptionSummary {
     /// Name of the option.
     pub name: String,
-    /// Where the value came from: the run, its environment or its build.
+    /// Where the value came from: the run, its instance or its build.
     pub source: String,
     /// Value the option had when the run ran.
     pub value: String,
@@ -573,10 +573,10 @@ pub struct Metadata {
     /// ID of the workspace of the run (API: `application_id`).
     #[serde(rename = "application_id")]
     pub workspace_id: String,
-    /// ID of the environment the run ran in (API:
+    /// ID of the instance the run ran in (API:
     /// `application_instance_id`).
     #[serde(rename = "application_instance_id")]
-    pub environment_id: String,
+    pub instance_id: String,
     /// ID of the build the run ran (API: `application_version_id`).
     #[serde(rename = "application_version_id")]
     pub build_id: String,
@@ -651,14 +651,10 @@ pub struct SyncedRun {
     /// ID of the platform workspace the run was synced to (API: `app_id`).
     #[serde(rename = "app_id")]
     pub workspace_id: String,
-    /// ID of the environment the run was synced to, if not the workspace's
-    /// default (API: `instance_id`).
-    #[serde(
-        rename = "instance_id",
-        default,
-        skip_serializing_if = "Option::is_none"
-    )]
-    pub environment_id: Option<String>,
+    /// ID of the instance the run was synced to, if not the workspace's
+    /// default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub instance_id: Option<String>,
 }
 
 /// A run's information and metadata, without its output.
@@ -679,7 +675,7 @@ pub struct RunInformation {
     #[serde(default)]
     pub console_url: String,
     /// The platform runs a local run was synced to, one per workspace and
-    /// environment.
+    /// instance.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub synced_runs: Option<Vec<SyncedRun>>,
 }
@@ -819,7 +815,7 @@ pub enum RunSyncOutcome {
         /// The record the sync added to the run's information.
         synced_run: SyncedRun,
     },
-    /// The run was synced to this workspace, and environment, before, so
+    /// The run was synced to this workspace, and instance, before, so
     /// it was not tracked again.
     #[non_exhaustive]
     AlreadySynced {
@@ -919,7 +915,7 @@ mod tests {
         assert_eq!(info.synced_runs, None);
         let metadata = &info.metadata;
         assert_eq!(metadata.workspace_id, "routing");
-        assert_eq!(metadata.environment_id, "production");
+        assert_eq!(metadata.instance_id, "production");
         assert_eq!(metadata.build_id, "v1");
         assert_eq!(metadata.status, RunStatus::Succeeded);
         assert_eq!(metadata.duration, 5021.0);
@@ -982,7 +978,7 @@ mod tests {
             "input_set_id": "set"
         }));
         assert_eq!(run.workspace_id, "routing");
-        assert_eq!(run.environment_id, "production");
+        assert_eq!(run.instance_id, "production");
         assert_eq!(run.build_id, "v1");
         assert_eq!(run.status, RunStatus::Running);
         assert_eq!(run.run_type.run_type, None);
@@ -1108,8 +1104,8 @@ mod tests {
         let info: RunInformation = read(wire.clone());
         let synced = info.synced_runs.as_ref().unwrap();
         assert_eq!(synced[0].workspace_id, "routing");
-        assert_eq!(synced[0].environment_id.as_deref(), Some("staging"));
-        assert_eq!(synced[1].environment_id, None);
+        assert_eq!(synced[0].instance_id.as_deref(), Some("staging"));
+        assert_eq!(synced[1].instance_id, None);
         assert_eq!(
             info.metadata.format.format_input.input_type,
             ContentFormat::MultiFile
@@ -1150,7 +1146,7 @@ mod tests {
             run_id: "run-9".to_owned(),
             synced_at: "2026-10-08T09:00:00.000000Z".to_owned(),
             workspace_id: "routing".to_owned(),
-            environment_id: None,
+            instance_id: None,
         };
         let synced = WorkspaceSynced {
             runs: vec![

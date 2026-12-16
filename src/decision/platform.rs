@@ -11,8 +11,8 @@ mod build;
 mod console;
 mod data;
 mod ensemble;
-mod environment;
 mod input_set;
+mod instance;
 mod integration;
 mod managed_input;
 mod run;
@@ -32,8 +32,8 @@ pub use self::build::*;
 pub use self::console::*;
 pub use self::data::*;
 pub use self::ensemble::*;
-pub use self::environment::*;
 pub use self::input_set::*;
+pub use self::instance::*;
 pub use self::integration::*;
 pub use self::managed_input::*;
 pub use self::run::*;
@@ -159,7 +159,7 @@ pub(crate) fn tools() -> Vec<Tool> {
         build::tools(),
         data::tools(),
         ensemble::tools(),
-        environment::tools(),
+        instance::tools(),
         input_set::tools(),
         integration::tools(),
         managed_input::tools(),

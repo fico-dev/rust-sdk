@@ -25,13 +25,13 @@ const TESTS: &str = "/v1/applications/routing/experiments/batch";
 /// Path of the scenario test `scenario-1`.
 const TEST: &str = "/v1/applications/routing/experiments/batch/scenario-1";
 
-/// An environment as the platform returns it.
-fn environment_json(environment_id: &str) -> Value {
+/// An instance as the platform returns it.
+fn instance_json(instance_id: &str) -> Value {
     json!({
-        "id": environment_id,
+        "id": instance_id,
         "application_id": "routing",
         "version_id": "v1",
-        "name": environment_id,
+        "name": instance_id,
         "description": "",
         "configuration": { "execution_class": "6c9500mb870s" },
         "locked": false,
@@ -45,7 +45,7 @@ fn input_set_json() -> Value {
     json!({
         "id": "last-week",
         "name": "Last week",
-        "description": "Runs of the production environment.",
+        "description": "Runs of the production instance.",
         "app_id": "routing",
         "created_at": "2026-10-01T12:00:00Z",
         "input_ids": ["run-1", "run-2"],
@@ -174,17 +174,17 @@ fn updated_json() -> Value {
     })
 }
 
-/// A scenario `scenario_id` of the environment `environment_id`, whose
+/// A scenario `scenario_id` of the instance `instance_id`, whose
 /// input is `data` of `input_type`.
 fn scenario(
     scenario_id: Option<&str>,
-    environment_id: &str,
+    instance_id: &str,
     input_type: ScenarioInputType,
     data: Value,
 ) -> Scenario {
     Scenario {
         scenario_id: scenario_id.map(str::to_owned),
-        environment_id: environment_id.to_owned(),
+        instance_id: instance_id.to_owned(),
         scenario_input: ScenarioInput {
             scenario_input_type: input_type,
             scenario_input_data: data,
@@ -220,7 +220,7 @@ fn sent(requests: &[RecordedRequest]) -> Vec<String> {
 fn run(
     input_id: &str,
     option_set: &str,
-    environment_id: &str,
+    instance_id: &str,
     input_set_id: &str,
     repetition: u32,
     run_number: u32,
@@ -229,7 +229,7 @@ fn run(
     json!({
         "input_id": input_id,
         "option_set": option_set,
-        "instance_id": environment_id,
+        "instance_id": instance_id,
         "input_set_id": input_set_id,
         "scenario_id": scenario_id,
         "repetition": repetition,
@@ -258,9 +258,9 @@ fn assert_safe_name_and_id(name: &Value, id: &Value, prefix_and_words: &str) {
 #[tokio::test]
 async fn creates_a_scenario_test_on_existing_input_sets() {
     let server = MockServer::start(vec![
-        MockResponse::json(200, environment_json("production")),
+        MockResponse::json(200, instance_json("production")),
         MockResponse::json(200, input_set_json()),
-        MockResponse::json(200, environment_json("staging")),
+        MockResponse::json(200, instance_json("staging")),
         MockResponse::json(200, input_set_json()),
         MockResponse::json(202, json!({ "id": "scenario-1" })),
     ])
@@ -342,7 +342,7 @@ async fn creates_a_scenario_test_on_existing_input_sets() {
 #[tokio::test]
 async fn creates_an_input_set_from_a_scenarios_managed_inputs() {
     let server = MockServer::start(vec![
-        MockResponse::json(200, environment_json("production")),
+        MockResponse::json(200, instance_json("production")),
         MockResponse::json(
             200,
             managed_input_set_json("inpset-rainy-3k9x0q2a", &["monday", "tuesday"]),
@@ -411,7 +411,7 @@ async fn creates_an_input_set_from_a_scenarios_managed_inputs() {
 async fn uploads_new_data_as_managed_inputs_of_a_new_input_set() {
     let bucket = MockServer::start(vec![MockResponse::new(200), MockResponse::new(200)]).await;
     let server = MockServer::start(vec![
-        MockResponse::json(200, environment_json("production")),
+        MockResponse::json(200, instance_json("production")),
         MockResponse::json(200, upload_json(&bucket, "upload-1")),
         MockResponse::json(200, managed_input_json("man-input-rainy-aaaaaaaa")),
         MockResponse::json(200, upload_json(&bucket, "upload-2")),
@@ -536,7 +536,7 @@ async fn generates_the_id_and_name_when_unset_or_empty() {
             ..params
         };
         let server = MockServer::start(vec![
-            MockResponse::json(200, environment_json("production")),
+            MockResponse::json(200, instance_json("production")),
             MockResponse::json(200, input_set_json()),
             MockResponse::json(202, json!({ "id": "scenario-x" })),
         ])
@@ -601,11 +601,11 @@ async fn rejects_a_create_that_cannot_run_before_any_request() {
             vec![
                 good(),
                 Scenario {
-                    environment_id: String::new(),
+                    instance_id: String::new(),
                     ..good()
                 },
             ],
-            "scenario `scenario-2` needs an environment ID (`instance_id`)",
+            "scenario `scenario-2` needs an instance ID (`instance_id`)",
         ),
         (
             vec![scenario(
@@ -754,7 +754,7 @@ async fn rejects_a_create_that_cannot_run_before_any_request() {
 #[tokio::test]
 async fn rejects_more_than_1000_runs_before_creating_the_test() {
     let server = MockServer::start(vec![
-        MockResponse::json(200, environment_json("production")),
+        MockResponse::json(200, instance_json("production")),
         MockResponse::json(200, input_set_json()),
     ])
     .await;
@@ -795,7 +795,7 @@ async fn rejects_more_than_1000_runs_before_creating_the_test() {
 }
 
 #[tokio::test]
-async fn stops_at_a_missing_environment() {
+async fn stops_at_a_missing_instance() {
     let server = MockServer::start(vec![MockResponse::json(
         404,
         json!({ "error": "instance not found" }),
@@ -851,7 +851,7 @@ async fn gets_a_scenario_test_with_every_page_of_its_runs() {
     assert_eq!(test.description.as_deref(), Some("Rain against sun."));
     assert_eq!(test.input_set_id, "");
     assert_eq!(
-        test.environment_ids,
+        test.instance_ids,
         Some(vec!["production".to_owned(), "staging".to_owned()])
     );
     let option_sets = test.option_sets.unwrap();
@@ -951,7 +951,7 @@ async fn lists_scenario_tests_across_pages() {
     assert_eq!(tests[0].experiment_type.as_deref(), Some("scenario"));
     assert_eq!(tests[0].input_set_id.as_deref(), Some("inputs-1"));
     assert_eq!(
-        tests[0].environment_ids.as_deref(),
+        tests[0].instance_ids.as_deref(),
         Some(&["production".to_owned()][..])
     );
     assert_eq!(tests[1].status, Some(ExperimentStatus::Unknown));
@@ -1136,7 +1136,7 @@ fn create_args() -> Value {
 async fn serves_the_create_tool() {
     let (result, requests) = support::serve_tool(
         vec![
-            MockResponse::json(200, environment_json("production")),
+            MockResponse::json(200, instance_json("production")),
             MockResponse::json(200, input_set_json()),
             MockResponse::json(202, json!({ "id": "scenario-1" })),
         ],
