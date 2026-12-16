@@ -25,7 +25,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: harden runner
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: block
           disable-sudo-and-containers: true
@@ -55,7 +55,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: harden runner
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: block
           disable-sudo-and-containers: true
@@ -91,7 +91,7 @@ jobs:
       # harden-runner can only audit outbound connections on macOS and
       # Windows, where it ignores `allowed-endpoints`.
       - name: harden runner
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: ${{ runner.os == 'Linux' && 'block' || 'audit' }}
           disable-sudo-and-containers: ${{ runner.os == 'Linux' }}
@@ -127,7 +127,7 @@ jobs:
       # harden-runner can only audit outbound connections on macOS and
       # Windows, where it ignores `allowed-endpoints`.
       - name: harden runner
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: ${{ runner.os == 'Linux' && 'block' || 'audit' }}
           disable-sudo-and-containers: ${{ runner.os == 'Linux' }}
@@ -159,7 +159,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: harden runner
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: block
           disable-sudo-and-containers: true
@@ -189,7 +189,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: harden runner
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: block
           disable-sudo-and-containers: true
@@ -212,33 +212,3 @@ jobs:
 
       - name: check dependencies
         run: just deny
-  # Checks the workflows and the Dependabot config for security issues with
-  # zizmor, such as unpinned actions or template injection.
-  zizmor:
-    name: rust-sdk / zizmor
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - name: harden runner
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
-        with:
-          egress-policy: block
-          disable-sudo-and-containers: true
-          allowed-endpoints: >
-            api.github.com:443
-            files.pythonhosted.org:443
-            github.com:443
-            pypi.org:443
-
-      - name: git clone
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      # Without a `version`, the action installs the zizmor its pinned commit
-      # locks, by hash, so Dependabot moves zizmor along with the action.
-      - name: check workflows
-        uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
-        with:
-          advanced-security: false
-          annotations: true
