@@ -67,7 +67,7 @@ fn shadow_result_json() -> Value {
 
 /// A run of the shadow test as `GET …/runs` lists it, with the legacy
 /// `status` next to `status_v2`.
-fn run_json(id: &str, environment_id: &str) -> Value {
+fn run_json(id: &str, instance_id: &str) -> Value {
     json!({
         "id": id,
         "user_email": "dev@example.com",
@@ -75,7 +75,7 @@ fn run_json(id: &str, environment_id: &str) -> Value {
         "description": "",
         "created_at": "2026-10-13T14:05:00Z",
         "application_id": "routing",
-        "application_instance_id": environment_id,
+        "application_instance_id": instance_id,
         "application_version_id": "v1",
         "run_type": { "type": "standard", "definition_id": "", "reference_id": "" },
         "execution_class": "6c9500mb870s",
@@ -101,8 +101,8 @@ fn metadata_json() -> Value {
 
 fn comparison(baseline: &str, candidates: &[&str]) -> TestComparison {
     TestComparison {
-        baseline_environment_id: baseline.to_owned(),
-        candidate_environment_ids: candidates.iter().map(|c| c.to_string()).collect(),
+        baseline_instance_id: baseline.to_owned(),
+        candidate_instance_ids: candidates.iter().map(|c| c.to_string()).collect(),
     }
 }
 
@@ -358,7 +358,7 @@ async fn gets_a_shadow_test_with_all_its_runs() {
     let runs = shadow.runs.as_ref().unwrap();
     let ids: Vec<&str> = runs.iter().map(|run| run.id.as_str()).collect();
     assert_eq!(ids, ["run-1", "run-2", "run-3"]);
-    assert_eq!(runs[1].environment_id, "staging");
+    assert_eq!(runs[1].instance_id, "staging");
     // Emitted JSON uses the API names, with the runs attached.
     let wire = serde_json::to_value(&shadow).unwrap();
     assert_eq!(wire["id"], "shadow-1");

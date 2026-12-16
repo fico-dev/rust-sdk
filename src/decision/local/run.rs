@@ -832,7 +832,7 @@ fn new_information(
         .collect();
     let metadata = Metadata {
         workspace_id,
-        environment_id: String::new(),
+        instance_id: String::new(),
         build_id: String::new(),
         created_at: created_at.clone(),
         duration: 0.0,
@@ -991,7 +991,7 @@ fn to_run(information: RunInformation) -> Run {
         description: information.description,
         created_at: metadata.created_at,
         workspace_id: metadata.workspace_id,
-        environment_id: metadata.environment_id,
+        instance_id: metadata.instance_id,
         build_id: metadata.build_id,
         run_type: RunTypeConfiguration::default(),
         execution_class: String::new(),

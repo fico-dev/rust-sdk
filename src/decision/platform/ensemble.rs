@@ -72,7 +72,7 @@ impl Platform {
     ///
     /// Returns [`Error::Invalid`], before any request, if `run_groups` or
     /// `rules` is empty, a run group has an empty `group_id` or
-    /// `environment_id`, a rule has an empty `rule_id` or `metrics_path` or
+    /// `instance_id`, a rule has an empty `rule_id` or `metrics_path` or
     /// an `Unknown` objective or tolerance type, or two rules have the same
     /// `rule_id`.
     ///
@@ -195,10 +195,8 @@ fn check_ensemble(run_groups: &[RunGroup], rules: &[EvaluationRule]) -> Result<(
         if group.group_id.is_empty() {
             return invalid(format!("`run_groups[{i}]` needs a `group_id` (`id`)"));
         }
-        if group.environment_id.is_empty() {
-            return invalid(format!(
-                "`run_groups[{i}]` needs an `environment_id` (`instance_id`)"
-            ));
+        if group.instance_id.is_empty() {
+            return invalid(format!("`run_groups[{i}]` needs an `instance_id`"));
         }
     }
     let mut rule_ids = BTreeSet::new();

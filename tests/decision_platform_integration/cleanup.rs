@@ -3,29 +3,29 @@
 use std::time::Duration;
 
 use fico_sdk::decision::platform::{
-    EnvironmentUpdateParams, ShadowStopParams, SwitchbackStopParams, WorkspaceUpdateParams,
+    InstanceUpdateParams, ShadowStopParams, SwitchbackStopParams, WorkspaceUpdateParams,
 };
 use fico_sdk::decision::{ExperimentStatus, StopIntent};
 
-use crate::environments::Environments;
+use crate::instances::Instances;
 use crate::suite::Suite;
 
-pub async fn run(suite: &Suite, build_id: &str, environments: &Environments, input_set_id: &str) {
+pub async fn run(suite: &Suite, build_id: &str, instances: &Instances, input_set_id: &str) {
     let platform = &suite.platform;
     let workspace_id = &suite.workspace_id;
 
     // We clean up the build.
     platform.delete_build(workspace_id, build_id).await.unwrap();
 
-    // Reset the default environment, so that the environments can be
+    // Reset the default instance, so that the instances can be
     // deleted.
     platform
         .update_workspace(workspace_id, latest_by_default())
         .await
         .unwrap();
-    for environment_id in [&environments.first, &environments.second] {
+    for instance_id in [&instances.first, &instances.second] {
         platform
-            .delete_environment(workspace_id, environment_id)
+            .delete_instance(workspace_id, instance_id)
             .await
             .unwrap();
     }
@@ -48,8 +48,8 @@ pub async fn run(suite: &Suite, build_id: &str, environments: &Environments, inp
 
 /// After a stage failed: deletes the workspace, best effort. First it
 /// cancels and deletes the shadow and switchback tests that a dropped stage
-/// left started, since the platform refuses to delete an environment that
-/// one is attached to; then it deletes the environments, which may be
+/// left started, since the platform refuses to delete an instance that
+/// one is attached to; then it deletes the instances, which may be
 /// locked or the default; then the workspace, and waits until it is gone,
 /// since the platform deletes it in the background. Prints what fails, and
 /// the workspace's ID if it is left.
@@ -100,32 +100,32 @@ pub async fn after_failure(suite: &Suite) {
         .update_workspace(workspace_id, latest_by_default())
         .await
     {
-        report("reset the default environment", error);
+        report("reset the default instance", error);
     }
-    match platform.list_environments(workspace_id).await {
-        Ok(environments) => {
+    match platform.list_instances(workspace_id).await {
+        Ok(instances) => {
             // `latest` is the platform's own.
-            let environments = environments
+            let instances = instances
                 .into_iter()
-                .filter(|environment| environment.environment_id != "latest");
-            for environment in environments {
-                let environment_id = &environment.environment_id;
-                if environment.locked {
-                    let params = EnvironmentUpdateParams {
+                .filter(|instance| instance.instance_id != "latest");
+            for instance in instances {
+                let instance_id = &instance.instance_id;
+                if instance.locked {
+                    let params = InstanceUpdateParams {
                         locked: Some(false),
                         ..Default::default()
                     };
                     if let Err(error) = platform
-                        .update_environment(workspace_id, environment_id, params)
+                        .update_instance(workspace_id, instance_id, params)
                         .await
                     {
-                        report(&format!("unlock {environment_id}"), error);
+                        report(&format!("unlock {instance_id}"), error);
                     }
                 }
-                delete_environment(suite, environment_id).await;
+                delete_instance(suite, instance_id).await;
             }
         }
-        Err(error) => report("list the environments", error),
+        Err(error) => report("list the instances", error),
     }
     if let Err(error) = platform
         .delete_workspace(workspace_id, Default::default())
@@ -143,22 +143,22 @@ pub async fn after_failure(suite: &Suite) {
     suite.log(&format!("cleanup: {workspace_id} is left"));
 }
 
-/// Deletes the environment `environment_id`, trying again for a while: a
+/// Deletes the instance `instance_id`, trying again for a while: a
 /// shadow or switchback test that was just stopped is detached from it in
 /// the background.
-async fn delete_environment(suite: &Suite, environment_id: &str) {
+async fn delete_instance(suite: &Suite, instance_id: &str) {
     let platform = &suite.platform;
     let mut tries = 0;
     loop {
         match platform
-            .delete_environment(&suite.workspace_id, environment_id)
+            .delete_instance(&suite.workspace_id, instance_id)
             .await
         {
             Ok(()) => return,
             Err(error) => {
                 tries += 1;
                 if tries == 10 {
-                    let message = format!("cleanup: delete {environment_id}: {error}");
+                    let message = format!("cleanup: delete {instance_id}: {error}");
                     return suite.log(&message);
                 }
                 tokio::time::sleep(Duration::from_secs(2)).await;
@@ -167,10 +167,10 @@ async fn delete_environment(suite: &Suite, environment_id: &str) {
     }
 }
 
-/// An update that makes `latest` the workspace's default environment.
+/// An update that makes `latest` the workspace's default instance.
 fn latest_by_default() -> WorkspaceUpdateParams {
     WorkspaceUpdateParams {
-        default_environment_id: Some("latest".to_owned()),
+        default_instance_id: Some("latest".to_owned()),
         ..Default::default()
     }
 }

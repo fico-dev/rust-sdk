@@ -4,7 +4,7 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
-use super::{LATEST_ENVIRONMENT_ID, Platform};
+use super::{LATEST_INSTANCE_ID, Platform};
 use crate::decision::id::safe_id;
 use crate::decision::path::api_path;
 use crate::decision::polling::{Change, gone, poll_change};
@@ -34,15 +34,15 @@ pub struct InputSetCreateParams {
     pub name: Option<String>,
     /// Description of the input set.
     pub description: Option<String>,
-    /// ID of the environment whose runs between `start_time` and `end_time`
+    /// ID of the instance whose runs between `start_time` and `end_time`
     /// make up the input set. `default` names the workspace's default
-    /// environment, or `latest` when the workspace has none. Not with
+    /// instance, or `latest` when the workspace has none. Not with
     /// `run_ids` or `inputs`.
-    pub environment_id: Option<String>,
-    /// Start of the time range of the environment's runs, in RFC 3339.
+    pub instance_id: Option<String>,
+    /// Start of the time range of the instance's runs, in RFC 3339.
     /// Defaults to a day before `end_time`.
     pub start_time: Option<String>,
-    /// End of the time range of the environment's runs, in RFC 3339.
+    /// End of the time range of the instance's runs, in RFC 3339.
     /// Defaults to now.
     pub end_time: Option<String>,
     /// Most runs or inputs the input set can hold. Unset or 0 means the
@@ -81,7 +81,7 @@ pub struct InputSetUpdateParams {
 impl Platform {
     /// Creates an input set: a named group of inputs for experiments.
     ///
-    /// The inputs come from one source: the runs of `environment_id`
+    /// The inputs come from one source: the runs of `instance_id`
     /// between `start_time` and `end_time`, the runs in `run_ids`, or the
     /// managed inputs in `inputs`. An unset or empty `input_set_id` is
     /// generated, an unset or empty `name` defaults to the ID, and an empty
@@ -91,15 +91,15 @@ impl Platform {
     /// of a time range are limited by `maximum_runs`, and by the platform's
     /// maximum, which is 1,000 in the cloud's deployments.
     ///
-    /// For the environment
-    /// [`DEFAULT_ENVIRONMENT_ID`](super::DEFAULT_ENVIRONMENT_ID), the
-    /// workspace is read first, for its default environment.
+    /// For the instance
+    /// [`DEFAULT_INSTANCE_ID`](super::DEFAULT_INSTANCE_ID), the
+    /// workspace is read first, for its default instance.
     ///
     /// # Errors
     ///
     /// Returns [`Error::Invalid`], before any request, if `start_time` or
     /// `end_time` is not an RFC 3339 timestamp, if `params` sets no source
-    /// or more than one (a time range or `environment_id`, `run_ids`, and
+    /// or more than one (a time range or `instance_id`, `run_ids`, and
     /// `inputs`), if `run_ids` has more than 20 items, or if `inputs` or
     /// `maximum_runs` is over 1,000.
     ///
@@ -114,7 +114,7 @@ impl Platform {
         let time_range = start_time.is_some()
             || end_time.is_some()
             || params
-                .environment_id
+                .instance_id
                 .as_deref()
                 .is_some_and(|id| !id.is_empty());
         check_sources(
@@ -135,14 +135,14 @@ impl Platform {
         if let Some(description) = params.description {
             body["description"] = description.into();
         }
-        if let Some(environment_id) = params.environment_id {
-            // An input set needs an environment that exists, so the
+        if let Some(instance_id) = params.instance_id {
+            // An input set needs an instance that exists, so the
             // platform's fallback, which isn't one, is `latest` here.
-            let environment_id = self
-                .resolve_environment(workspace_id, &environment_id)
+            let instance_id = self
+                .resolve_instance(workspace_id, &instance_id)
                 .await?
-                .unwrap_or_else(|| LATEST_ENVIRONMENT_ID.to_owned());
-            body["instance_id"] = environment_id.into();
+                .unwrap_or_else(|| LATEST_INSTANCE_ID.to_owned());
+            body["instance_id"] = instance_id.into();
         }
         if let Some(start_time) = start_time {
             body["start_time"] = start_time.into();
@@ -292,7 +292,7 @@ const MAX_RUN_IDS: usize = 20;
 const MAX_INPUTS: usize = 1_000;
 
 /// Checks the sources of a new input set: exactly one of a time range of an
-/// environment's runs, `run_ids` and `inputs`, at most [`MAX_RUN_IDS`]
+/// instance's runs, `run_ids` and `inputs`, at most [`MAX_RUN_IDS`]
 /// `run_ids`, and at most [`MAX_INPUTS`] `inputs` or `maximum_runs`.
 fn check_sources(
     time_range: bool,
@@ -307,14 +307,14 @@ fn check_sources(
     match sources.iter().filter(|&&set| set).count() {
         0 => {
             return invalid(
-                "set one source: `environment_id` (with a time range), `run_ids` or `inputs`"
+                "set one source: `instance_id` (with a time range), `run_ids` or `inputs`"
                     .to_owned(),
             );
         }
         1 => {}
         _ => {
             return invalid(
-                "set only one source: `environment_id` (with a time range), `run_ids` or \
+                "set only one source: `instance_id` (with a time range), `run_ids` or \
                  `inputs`"
                     .to_owned(),
             );

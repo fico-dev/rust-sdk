@@ -43,10 +43,10 @@ pub struct SwitchbackTest {
     /// When the switchback test completed, in RFC 3339.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub completed_at: Option<String>,
-    /// The environments the switchback test alternates between.
+    /// The instances the switchback test alternates between.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub comparison: Option<TestComparisonSingle>,
-    /// Schedule of the switchback test: which environment runs in each unit.
+    /// Schedule of the switchback test: which instance runs in each unit.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plan: Option<SwitchbackPlan>,
     /// Runs of the switchback test.
@@ -81,27 +81,24 @@ pub struct SwitchbackTestMetadata {
     pub status: Option<ExperimentStatus>,
 }
 
-/// A baseline environment and the candidate environment a switchback test
+/// A baseline instance and the candidate instance a switchback test
 /// alternates with it.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct TestComparisonSingle {
-    /// ID of the baseline environment (API: `baseline_instance_id`).
-    #[serde(rename = "baseline_instance_id")]
-    pub baseline_environment_id: String,
-    /// ID of the candidate environment (API: `candidate_instance_id`).
-    #[serde(rename = "candidate_instance_id")]
-    pub candidate_environment_id: String,
+    /// ID of the baseline instance.
+    pub baseline_instance_id: String,
+    /// ID of the candidate instance.
+    pub candidate_instance_id: String,
 }
 
-/// A time unit of a switchback plan, and the environment it runs.
+/// A time unit of a switchback plan, and the instance it runs.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[non_exhaustive]
 pub struct SwitchbackPlanUnit {
     /// How long the unit lasts, in minutes.
     pub duration_minutes: f64,
-    /// ID of the environment that runs during the unit (API: `instance_id`).
-    #[serde(rename = "instance_id")]
-    pub environment_id: String,
+    /// ID of the instance that runs during the unit.
+    pub instance_id: String,
     /// Position of the unit in the plan, from 0.
     pub index: u32,
 }

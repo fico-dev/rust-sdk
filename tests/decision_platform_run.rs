@@ -526,7 +526,7 @@ async fn gets_run_information() {
     );
     assert_authorized(&requests);
     assert_eq!(information.name, "Monday");
-    assert_eq!(information.metadata.environment_id, "production");
+    assert_eq!(information.metadata.instance_id, "production");
     assert_eq!(information.metadata.output_size, 2048.0);
     // The platform sends no console URL: the SDK links the run.
     assert_eq!(
@@ -717,7 +717,7 @@ async fn lists_runs_across_pages() {
     let ids: Vec<&str> = runs.iter().map(|run| run.id.as_str()).collect();
     assert_eq!(ids, ["run-3", "run-2", "run-1"]);
     assert_eq!(runs[1].status, RunStatus::Succeeded);
-    assert_eq!(runs[1].environment_id, "production");
+    assert_eq!(runs[1].instance_id, "production");
 
     let requests = server.requests();
     assert_eq!(requests.len(), 2);
@@ -1352,7 +1352,7 @@ async fn creates_a_run_with_inline_json_input() {
     let server = MockServer::start(vec![run_created()]).await;
     let params = RunCreateParams {
         input: Some(json!({ "stops": [{ "id": "A" }] })),
-        environment_id: Some("production".to_owned()),
+        instance_id: Some("production".to_owned()),
         name: Some("Monday".to_owned()),
         description: Some("Weekly plan".to_owned()),
         options: [("solve.duration".to_owned(), "10s".to_owned())].into(),
@@ -1387,11 +1387,11 @@ async fn creates_a_run_with_inline_json_input() {
 }
 
 #[tokio::test]
-async fn leaves_out_the_environment_when_none_is_set() {
+async fn leaves_out_the_instance_when_none_is_set() {
     let server = MockServer::start(vec![run_created()]).await;
     let params = RunCreateParams {
         input: Some(json!({})),
-        environment_id: Some(String::new()),
+        instance_id: Some(String::new()),
         name: Some(String::new()),
         ..Default::default()
     };
@@ -1400,7 +1400,7 @@ async fn leaves_out_the_environment_when_none_is_set() {
         .await
         .unwrap();
     let requests = server.requests();
-    // The platform then uses the workspace's default environment.
+    // The platform then uses the workspace's default instance.
     assert_eq!(requests[0].target, "/v1/applications/routing/runs");
     assert_eq!(
         support::body(&requests[0]),
@@ -1413,7 +1413,7 @@ async fn leaves_out_the_environment_when_none_is_set() {
 }
 
 /// The answer of `GET A`: the workspace `routing`, with `default` as its
-/// default environment, if any.
+/// default instance, if any.
 fn workspace(default: Option<&str>) -> MockResponse {
     let mut workspace = json!({ "id": "routing", "name": "Routing" });
     if let Some(default) = default {
@@ -1422,15 +1422,15 @@ fn workspace(default: Option<&str>) -> MockResponse {
     MockResponse::json(200, workspace)
 }
 
-/// The requests of a run created on `environment_id`, with the answers
+/// The requests of a run created on `instance_id`, with the answers
 /// `first` before the run's.
-async fn create_on(environment_id: &str, first: Vec<MockResponse>) -> Vec<String> {
+async fn create_on(instance_id: &str, first: Vec<MockResponse>) -> Vec<String> {
     let mut responses = first;
     responses.push(run_created());
     let server = MockServer::start(responses).await;
     let params = RunCreateParams {
         input: Some(json!({})),
-        environment_id: Some(environment_id.to_owned()),
+        instance_id: Some(instance_id.to_owned()),
         ..Default::default()
     };
     support::platform(&server)
@@ -1441,7 +1441,7 @@ async fn create_on(environment_id: &str, first: Vec<MockResponse>) -> Vec<String
 }
 
 #[tokio::test]
-async fn runs_default_on_the_workspaces_default_environment() {
+async fn runs_default_on_the_workspaces_default_instance() {
     let sent = create_on("default", vec![workspace(Some("production"))]).await;
     assert_eq!(
         sent,
@@ -1453,8 +1453,8 @@ async fn runs_default_on_the_workspaces_default_environment() {
 }
 
 #[tokio::test]
-async fn runs_default_on_the_platforms_fallback_without_a_default_environment() {
-    // No environment: the platform's own fallback, its reserved `devint`,
+async fn runs_default_on_the_platforms_fallback_without_a_default_instance() {
+    // No instance: the platform's own fallback, its reserved `devint`,
     // since a workspace without a default has usually never been pushed,
     // and has no `latest` yet.
     for default in [None, Some("")] {
@@ -1470,14 +1470,14 @@ async fn runs_default_on_the_platforms_fallback_without_a_default_environment() 
 }
 
 #[tokio::test]
-async fn sends_another_environment_without_reading_the_workspace() {
+async fn sends_another_instance_without_reading_the_workspace() {
     // `latest` too: only `default` is resolved.
-    for environment_id in ["staging", "latest", "Default"] {
-        let sent = create_on(environment_id, Vec::new()).await;
+    for instance_id in ["staging", "latest", "Default"] {
+        let sent = create_on(instance_id, Vec::new()).await;
         assert_eq!(
             sent,
             [format!(
-                "POST /v1/applications/routing/runs?instance_id={environment_id}"
+                "POST /v1/applications/routing/runs?instance_id={instance_id}"
             )]
         );
     }
@@ -1492,7 +1492,7 @@ async fn stops_when_the_workspace_of_default_cannot_be_read() {
     .await;
     let params = RunCreateParams {
         input: Some(json!({})),
-        environment_id: Some("default".to_owned()),
+        instance_id: Some("default".to_owned()),
         ..Default::default()
     };
     let err = support::platform(&server)
@@ -1508,7 +1508,7 @@ async fn reads_no_workspace_for_an_ensemble_run_on_default() {
     let server = MockServer::start(vec![run_created()]).await;
     let params = RunCreateParams {
         input: Some(json!({})),
-        environment_id: Some("default".to_owned()),
+        instance_id: Some("default".to_owned()),
         configuration: Some(RunConfiguration {
             run_type: Some(RunTypeConfiguration {
                 definition_id: Some("ensemble-1".to_owned()),
@@ -1522,7 +1522,7 @@ async fn reads_no_workspace_for_an_ensemble_run_on_default() {
         .create_run("routing", params)
         .await
         .unwrap();
-    // An ensemble run takes no environment, so there is nothing to resolve.
+    // An ensemble run takes no instance, so there is nothing to resolve.
     assert_eq!(
         sent(&server.requests()),
         ["POST /v1/applications/routing/runs"]
@@ -1531,7 +1531,7 @@ async fn reads_no_workspace_for_an_ensemble_run_on_default() {
 
 #[tokio::test]
 async fn clones_a_run_on_default() {
-    let on = |environment: &str| format!("POST /v1/applications/routing/runs{environment}");
+    let on = |instance: &str| format!("POST /v1/applications/routing/runs{instance}");
     for (default, expected) in [
         (Some("production"), on("?instance_id=production")),
         (None, on("")),
@@ -1544,7 +1544,7 @@ async fn clones_a_run_on_default() {
         .await;
         let params = RunCloneParams {
             input: Some(json!({})),
-            environment_id: Some("default".to_owned()),
+            instance_id: Some("default".to_owned()),
             ..Default::default()
         };
         support::platform(&server)
@@ -1563,18 +1563,18 @@ async fn clones_a_run_on_default() {
 }
 
 #[tokio::test]
-async fn tracks_a_run_on_default_without_a_default_environment() {
+async fn tracks_a_run_on_default_without_a_default_instance() {
     let params = RunTrackParams {
         tracked_run: TrackedRun {
             input: Some(json!({ "stops": ["a"] })),
             output: Some(json!({ "solutions": [] })),
             ..Default::default()
         },
-        environment_id: Some("default".to_owned()),
+        instance_id: Some("default".to_owned()),
         ..Default::default()
     };
     let (requests, _) = track_after(params, 2, vec![workspace(None)]).await;
-    // No environment: the platform's fallback, which takes a tracked run
+    // No instance: the platform's fallback, which takes a tracked run
     // before the workspace's first push.
     assert_eq!(requests[2].target, "/v1/applications/routing/runs");
 }
@@ -1608,7 +1608,7 @@ async fn uploads_an_input_dir_as_a_tar_gz() {
     fs::write(dir.path().join("depots/north.json"), "{}").unwrap();
     let params = RunCreateParams {
         input_dir: Some(dir.path().to_owned()),
-        environment_id: Some("production".to_owned()),
+        instance_id: Some("production".to_owned()),
         ..Default::default()
     };
     let (requests, upload) = create_uploaded_run_with_query(params).await;
@@ -1625,7 +1625,7 @@ async fn uploads_an_input_dir_as_a_tar_gz() {
     );
 }
 
-/// As [`create_uploaded_run`], for a run in the `production` environment.
+/// As [`create_uploaded_run`], for a run in the `production` instance.
 async fn create_uploaded_run_with_query(
     params: RunCreateParams,
 ) -> (Vec<RecordedRequest>, RecordedRequest) {
@@ -1747,7 +1747,7 @@ async fn runs_on_a_managed_input_in_its_format() {
         MockServer::start(vec![MockResponse::json(200, managed_input), run_created()]).await;
     let params = RunCreateParams {
         managed_input_id: Some("monday".to_owned()),
-        environment_id: Some("production".to_owned()),
+        instance_id: Some("production".to_owned()),
         ..Default::default()
     };
     support::platform(&server)
@@ -1835,12 +1835,12 @@ async fn runs_on_an_upload() {
 }
 
 #[tokio::test]
-async fn leaves_out_the_environment_of_an_ensemble_run() {
+async fn leaves_out_the_instance_of_an_ensemble_run() {
     for run_type in [Some(RunType::Ensemble), None] {
         let server = MockServer::start(vec![run_created()]).await;
         let params = RunCreateParams {
             input: Some(json!({})),
-            environment_id: Some("production".to_owned()),
+            instance_id: Some("production".to_owned()),
             configuration: Some(RunConfiguration {
                 run_type: Some(RunTypeConfiguration {
                     run_type,
@@ -2008,7 +2008,7 @@ async fn serves_the_create_tool() {
         json!({
             "workspace_id": "routing",
             "input": { "stops": [] },
-            "environment_id": "production",
+            "instance_id": "production",
             "options": { "solve.duration": "10s" },
             "configuration": { "queuing": { "priority": 1 } },
         }),
@@ -2221,7 +2221,7 @@ async fn serves_the_compare_tool() {
 }
 
 /// The information of a run to clone: `information_json` with options,
-/// queuing, secrets and its environment's execution class.
+/// queuing, secrets and its instance's execution class.
 fn cloned_json() -> Value {
     let mut information = information_json();
     let metadata = &mut information["metadata"];
@@ -2230,7 +2230,7 @@ fn cloned_json() -> Value {
         "request_options": { "solve.duration": "10s" },
         "options_summary": [
             { "name": "solve.duration", "source": "run", "value": "10s" },
-            { "name": "solve.iterations", "source": "environment", "value": "50" }
+            { "name": "solve.iterations", "source": "instance", "value": "50" }
         ],
     });
     metadata["queuing_priority"] = json!(3);
@@ -2289,7 +2289,7 @@ async fn clones_a_run_with_what_params_set() {
         MockServer::start(vec![MockResponse::json(200, cloned_json()), run_created()]).await;
     let params = RunCloneParams {
         input: Some(json!({ "stops": [] })),
-        environment_id: Some("staging".to_owned()),
+        instance_id: Some("staging".to_owned()),
         name: Some("Retry".to_owned()),
         description: Some("With no stops".to_owned()),
         options: [("solve.duration".to_owned(), "30s".to_owned())].into(),
@@ -2526,7 +2526,7 @@ async fn clones_into_an_ensemble_run() {
     ])
     .await;
     let params = RunCloneParams {
-        environment_id: Some("staging".to_owned()),
+        instance_id: Some("staging".to_owned()),
         configuration: Some(RunConfiguration {
             // A definition with no run type is an ensemble.
             run_type: Some(RunTypeConfiguration {
@@ -2542,7 +2542,7 @@ async fn clones_into_an_ensemble_run() {
         .await
         .unwrap();
     let requests = server.requests();
-    // Ensemble runs take no environment.
+    // Ensemble runs take no instance.
     assert_eq!(requests[2].target, "/v1/applications/routing/runs");
     assert_eq!(
         support::body(&requests[2])["configuration"]["run_type"],
@@ -2570,7 +2570,7 @@ async fn clones_a_tracked_run_as_a_standard_run() {
         .unwrap();
     let configuration = &support::body(&server.requests()[2])["configuration"];
     // The platform's run type, execution class and priority 0 are not
-    // kept, so the environment's apply. The integration is, with the
+    // kept, so the instance's apply. The integration is, with the
     // execution class it needs.
     assert_eq!(
         configuration,
@@ -2735,7 +2735,7 @@ async fn tracks_a_json_run() {
             description: Some("Ran on my laptop".to_owned()),
             ..Default::default()
         },
-        environment_id: Some("production".to_owned()),
+        instance_id: Some("production".to_owned()),
         ..Default::default()
     };
     let (requests, uploads) = track(params, 3).await;
@@ -2809,7 +2809,7 @@ async fn tracks_a_multi_file_run_with_metrics_and_assets() {
         json!({ "assets": [{ "name": "map", "content_type": "json" }] })
     );
     let created = &requests[4];
-    // No environment: `latest`.
+    // No instance: `latest`.
     assert_eq!(
         created.target,
         "/v1/applications/routing/runs?instance_id=latest"
@@ -2850,10 +2850,10 @@ async fn tracks_a_run_from_files() {
             logs_file: Some(logs),
             ..Default::default()
         },
-        environment_id: Some("default".to_owned()),
+        instance_id: Some("default".to_owned()),
         ..Default::default()
     };
-    // `default`: the workspace's default environment, read first.
+    // `default`: the workspace's default instance, read first.
     let (requests, uploads) = track_after(params, 3, vec![workspace(Some("production"))]).await;
     // Sent as they are.
     assert_eq!(uploads[0], b"{ \"stops\": [\"a\"] }\n");
@@ -3042,7 +3042,7 @@ async fn serves_the_track_tool() {
     let args = json!({
         "workspace_id": "routing",
         "tracked_run": { "status": "succeeded", "input": { "stops": [] }, "output": { "routes": [] } },
-        "environment_id": "staging",
+        "instance_id": "staging",
     });
     let result = support::call_tool(cx.clone(), "decision_platform_run_track", args)
         .await

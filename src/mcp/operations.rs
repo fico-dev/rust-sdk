@@ -372,13 +372,13 @@ mod tests {
         assert_eq!(first["description"], "Starts a shadow test.");
         let properties = &first["input_schema"]["properties"];
         assert!(properties["workspace_id"].is_object(), "{first}");
-        let result = search(&local, json!({ "query": "environments", "limit": 2 }))
+        let result = search(&local, json!({ "query": "instances", "limit": 2 }))
             .await
             .unwrap();
         assert_eq!(found(&result).len(), 2);
         assert!(result["total"].as_u64().unwrap() > 2);
         for operation in found(&result) {
-            assert!(operation.contains("environment"), "{operation}");
+            assert!(operation.contains("instance"), "{operation}");
         }
         let err = search(&local, json!({ "query": "a to" }))
             .await

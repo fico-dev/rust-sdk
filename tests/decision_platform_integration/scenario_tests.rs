@@ -4,10 +4,10 @@ use fico_sdk::decision::platform::{ScenarioCreateParams, ScenarioGetParams, Scen
 use fico_sdk::decision::{ExperimentStatus, Scenario, ScenarioInput, ScenarioInputType};
 use serde_json::Value;
 
-use crate::environments::Environments;
+use crate::instances::Instances;
 use crate::suite::{Suite, polling};
 
-pub async fn run(suite: &Suite, environments: &Environments, input_set_id: &str) {
+pub async fn run(suite: &Suite, instances: &Instances, input_set_id: &str) {
     let platform = &suite.platform;
     let workspace_id = &suite.workspace_id;
 
@@ -18,7 +18,7 @@ pub async fn run(suite: &Suite, environments: &Environments, input_set_id: &str)
                 scenario_input_type: ScenarioInputType::InputSet,
                 scenario_input_data: Value::String(input_set_id.to_owned()),
             },
-            environment_id: environments.first.clone(),
+            instance_id: instances.first.clone(),
             ..Default::default()
         }],
         repetitions: Some(0),

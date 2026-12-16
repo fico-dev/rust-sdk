@@ -16,7 +16,7 @@ use crate::decision::fs::write_atomically;
 use crate::decision::id::safe_id;
 use crate::decision::manifest::{self, ManifestValidateParams};
 use crate::decision::path::api_path;
-use crate::decision::platform::{DEFAULT_ENVIRONMENT_ID, Platform, RunTrackParams};
+use crate::decision::platform::{DEFAULT_INSTANCE_ID, Platform, RunTrackParams};
 use crate::decision::time::now_rfc3339;
 use crate::decision::{
     ContentFormat, LocalWorkspace, LocalWorkspaceRef, Registry, RegistryEntry, RunInformation,
@@ -33,9 +33,9 @@ const ID_PREFIX: &str = "local-workspace";
 /// do.
 const RUN_KIND: &str = "local run";
 
-/// The environment a sync records runs in when it is given none: the
+/// The instance a sync records runs in when it is given none: the
 /// platform workspace's default one, which [`Platform::track_run`] resolves.
-const DEFAULT_ENVIRONMENT: &str = DEFAULT_ENVIRONMENT_ID;
+const DEFAULT_INSTANCE: &str = DEFAULT_INSTANCE_ID;
 
 /// Tool arguments of a sync: the local workspace, the platform workspace and
 /// the operation's parameters.
@@ -83,14 +83,14 @@ pub struct WorkspaceSyncParams {
     /// IDs of the local runs to sync, in the order to sync them. Defaults to
     /// every run of the workspace, oldest first.
     pub run_ids: Vec<String>,
-    /// ID of the platform environment to record the runs in. Defaults to the
-    /// platform workspace's default environment, which `default` also names;
+    /// ID of the platform instance to record the runs in. Defaults to the
+    /// platform workspace's default instance, which `default` also names;
     /// for a workspace without one, the platform's fallback, its reserved
     /// `devint`, which needs no push.
     /// Without it, a run synced to the platform workspace before, in any
-    /// environment, is not synced again; with it, only one synced to this
-    /// environment.
-    pub environment_id: Option<String>,
+    /// instance, is not synced again; with it, only one synced to this
+    /// instance.
+    pub instance_id: Option<String>,
 }
 
 impl Local {
@@ -273,19 +273,19 @@ impl Local {
     ///
     /// * `synced`, with the record the sync added;
     /// * `already_synced`, with the record of an earlier sync to this
-    ///   platform workspace, or, if `params.environment_id` is set, to this
-    ///   environment of it;
+    ///   platform workspace, or, if `params.instance_id` is set, to this
+    ///   instance of it;
     /// * `skipped`, with the reason, for a run that has not ended, whose
     ///   input is gone, whose files cannot be read, or that
     ///   [`Platform::track_run`] rejects before any request, such as a run
     ///   with neither output nor logs.
     ///
-    /// Without an environment, or with `default`, the platform workspace is
-    /// read once, before the first run to sync, for its default environment,
+    /// Without an instance, or with `default`, the platform workspace is
+    /// read once, before the first run to sync, for its default instance,
     /// as [`Platform::track_run`] does, so a platform workspace that does not
-    /// exist fails that read with a 404. With another environment, nothing
+    /// exist fails that read with a 404. With another instance, nothing
     /// checks that the platform workspace exists: the first run's request
-    /// fails with a 404. The records keep the environment as given.
+    /// fails with a 404. The records keep the instance as given.
     ///
     /// # Errors
     ///
@@ -320,7 +320,7 @@ impl Local {
         let target = SyncTarget {
             platform,
             workspace_id: platform_workspace_id,
-            environment_id: params.environment_id.as_deref().filter(|id| !id.is_empty()),
+            instance_id: params.instance_id.as_deref().filter(|id| !id.is_empty()),
             resolved: OnceCell::new(),
         };
         let mut runs = Vec::with_capacity(run_ids.len());
@@ -392,14 +392,14 @@ impl Local {
         // upload URL from the platform that is not absolute, skips the run
         // too.
         // `Platform::track_run` defaults to `latest`, but a sync records runs
-        // in the default environment. Resolved once for the whole sync, so
+        // in the default instance. Resolved once for the whole sync, so
         // that no run reads the workspace again; `None` is the platform's
-        // fallback, for a workspace without a default environment.
-        let environment_id = target.environment_id.unwrap_or(DEFAULT_ENVIRONMENT);
+        // fallback, for a workspace without a default instance.
+        let instance_id = target.instance_id.unwrap_or(DEFAULT_INSTANCE);
         let resolve = || {
             target
                 .platform
-                .resolve_environment(target.workspace_id, environment_id)
+                .resolve_instance(target.workspace_id, instance_id)
         };
         let resolved = target.resolved.get_or_try_init(resolve).await?;
         let created =
@@ -414,7 +414,7 @@ impl Local {
             run_id: created.run_id,
             synced_at: now_rfc3339(),
             workspace_id: target.workspace_id.to_owned(),
-            environment_id: target.environment_id.map(str::to_owned),
+            instance_id: target.instance_id.map(str::to_owned),
         };
         // The run is on the platform now, so failing to record it stops the
         // sync instead of skipping it.
@@ -460,8 +460,8 @@ impl Local {
         tracked_run.logs = Some(logs.await?.log);
         Ok(Ok(RunTrackParams {
             tracked_run,
-            // `sync_run` records it in the resolved environment.
-            environment_id: None,
+            // `sync_run` records it in the resolved instance.
+            instance_id: None,
             content_format: Some(information.metadata.format.format_input.input_type),
         }))
     }
@@ -521,10 +521,10 @@ struct SyncTarget<'a> {
     platform: &'a Platform,
     /// ID of the platform workspace.
     workspace_id: &'a str,
-    /// ID of the environment, if one was given.
-    environment_id: Option<&'a str>,
-    /// The environment the runs are recorded in, once a run needs it:
-    /// `environment_id`, or the default one, resolved; `None` for the
+    /// ID of the instance, if one was given.
+    instance_id: Option<&'a str>,
+    /// The instance the runs are recorded in, once a run needs it:
+    /// `instance_id`, or the default one, resolved; `None` for the
     /// platform's fallback.
     resolved: OnceCell<Option<String>>,
 }
@@ -548,24 +548,23 @@ async fn check_run_exists(dir: &Path, run_id: &str) -> Result<()> {
 }
 
 /// The record of an earlier sync of the run `information` to `target`: one
-/// for the same platform workspace, and, if `target` has an environment,
-/// for the same environment.
+/// for the same platform workspace, and, if `target` has an instance,
+/// for the same instance.
 ///
-/// `default` and no environment are the same environment, the platform
+/// `default` and no instance are the same instance, the platform
 /// workspace's default one, since [`Platform::track_run`] sends neither.
 fn synced_record<'a>(
     information: &'a RunInformation,
     target: &SyncTarget<'_>,
 ) -> Option<&'a SyncedRun> {
-    let same_environment = |record: Option<&str>| match (target.environment_id, record) {
+    let same_instance = |record: Option<&str>| match (target.instance_id, record) {
         (None, _) => true,
-        (Some(DEFAULT_ENVIRONMENT), None) => true,
+        (Some(DEFAULT_INSTANCE), None) => true,
         (Some(id), record) => record == Some(id),
     };
     let records = information.synced_runs.iter().flatten();
     records.into_iter().find(|record| {
-        record.workspace_id == target.workspace_id
-            && same_environment(record.environment_id.as_deref())
+        record.workspace_id == target.workspace_id && same_instance(record.instance_id.as_deref())
     })
 }
 

@@ -5,11 +5,11 @@ use fico_sdk::decision::platform::{
 };
 use fico_sdk::decision::{ExperimentStatus, StopIntent, TestComparisonSingle};
 
-use crate::environments::Environments;
+use crate::instances::Instances;
 use crate::shadow_tests::experiment_runs;
 use crate::suite::{Suite, polling};
 
-pub async fn run(suite: &Suite, environments: &Environments) {
+pub async fn run(suite: &Suite, instances: &Instances) {
     let platform = &suite.platform;
     let workspace_id = &suite.workspace_id;
     let status = |switchback_id: String| async move {
@@ -26,8 +26,8 @@ pub async fn run(suite: &Suite, environments: &Environments) {
         name: None,
         description: None,
         comparison: TestComparisonSingle {
-            baseline_environment_id: environments.first.clone(),
-            candidate_environment_id: environments.second.clone(),
+            baseline_instance_id: instances.first.clone(),
+            candidate_instance_id: instances.second.clone(),
         },
         unit_duration_minutes: 1.0,
         units: 1,
@@ -86,7 +86,7 @@ pub async fn run(suite: &Suite, environments: &Environments) {
     );
 
     // Do some runs to let the switchback test collect data.
-    experiment_runs(suite, &environments.first).await;
+    experiment_runs(suite, &instances.first).await;
 
     // Stop the switchback test, and wait until it has stopped.
     let params = SwitchbackStopParams {

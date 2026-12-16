@@ -42,12 +42,12 @@ pub struct ShadowCreateParams {
     /// Description of the shadow test.
     #[serde(default)]
     pub description: Option<String>,
-    /// The environments to compare: each baseline environment, with the
-    /// candidate environments that run next to it on the same inputs. A
-    /// baseline environment can be in only one comparison.
+    /// The instances to compare: each baseline instance, with the
+    /// candidate instances that run next to it on the same inputs. A
+    /// baseline instance can be in only one comparison.
     pub comparisons: Vec<TestComparison>,
     /// When the shadow test ends: after a number of runs of its baseline
-    /// environments, or at a time, whichever comes first.
+    /// instances, or at a time, whichever comes first.
     pub termination_events: TerminationEvents,
     /// When the shadow test begins comparing runs, once it is started.
     /// Without it, it begins as soon as it is started.
@@ -100,7 +100,7 @@ impl Platform {
     ///
     /// Returns [`Error::Invalid`], before any request, if
     /// `termination_events.maximum_runs` is not between 1 and 300, if a time
-    /// is not an RFC 3339 timestamp, or if a baseline environment is in more
+    /// is not an RFC 3339 timestamp, or if a baseline instance is in more
     /// than one comparison.
     ///
     /// Also returns the [errors of every method](Platform#errors).
@@ -359,18 +359,18 @@ impl Platform {
     }
 }
 
-/// `comparisons` as the API takes them: the ID of each baseline environment,
-/// mapped to the IDs of its candidate environments.
+/// `comparisons` as the API takes them: the ID of each baseline instance,
+/// mapped to the IDs of its candidate instances.
 fn comparison_map(comparisons: Vec<TestComparison>) -> Result<Map<String, Value>> {
     let mut map = Map::new();
     for comparison in comparisons {
-        let baseline = comparison.baseline_environment_id;
+        let baseline = comparison.baseline_instance_id;
         if map.contains_key(&baseline) {
             return Err(Error::Invalid {
-                reason: format!("baseline environment `{baseline}` is in more than one comparison"),
+                reason: format!("baseline instance `{baseline}` is in more than one comparison"),
             });
         }
-        map.insert(baseline, comparison.candidate_environment_ids.into());
+        map.insert(baseline, comparison.candidate_instance_ids.into());
     }
     Ok(map)
 }
@@ -464,12 +464,12 @@ mod tests {
     fn maps_comparisons_by_baseline() {
         let comparisons = vec![
             TestComparison {
-                baseline_environment_id: "production".to_owned(),
-                candidate_environment_ids: vec!["staging".to_owned(), "canary".to_owned()],
+                baseline_instance_id: "production".to_owned(),
+                candidate_instance_ids: vec!["staging".to_owned(), "canary".to_owned()],
             },
             TestComparison {
-                baseline_environment_id: "legacy".to_owned(),
-                candidate_environment_ids: vec!["next".to_owned()],
+                baseline_instance_id: "legacy".to_owned(),
+                candidate_instance_ids: vec!["next".to_owned()],
             },
         ];
         assert_eq!(
@@ -478,18 +478,18 @@ mod tests {
         );
         let twice = vec![
             TestComparison {
-                baseline_environment_id: "production".to_owned(),
-                candidate_environment_ids: vec!["staging".to_owned()],
+                baseline_instance_id: "production".to_owned(),
+                candidate_instance_ids: vec!["staging".to_owned()],
             },
             TestComparison {
-                baseline_environment_id: "production".to_owned(),
-                candidate_environment_ids: vec!["canary".to_owned()],
+                baseline_instance_id: "production".to_owned(),
+                candidate_instance_ids: vec!["canary".to_owned()],
             },
         ];
         let err = comparison_map(twice).unwrap_err();
         assert_eq!(
             err.to_string(),
-            "invalid argument: baseline environment `production` is in more than one comparison"
+            "invalid argument: baseline instance `production` is in more than one comparison"
         );
     }
 }

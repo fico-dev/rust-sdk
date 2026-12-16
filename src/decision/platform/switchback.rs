@@ -37,7 +37,7 @@ pub struct SwitchbackCreateParams {
     pub name: Option<String>,
     /// Description of the switchback test.
     pub description: Option<String>,
-    /// The baseline environment and the candidate environment to alternate
+    /// The baseline instance and the candidate instance to alternate
     /// between.
     pub comparison: TestComparisonSingle,
     /// How long each unit of the plan lasts, in minutes, from 1 to 10080
@@ -45,7 +45,7 @@ pub struct SwitchbackCreateParams {
     #[schemars(range(min = 1, max = 10080))]
     pub unit_duration_minutes: f64,
     /// Number of units in the plan, from 1 to 1000. Each unit runs the
-    /// baseline or the candidate environment, picked at random.
+    /// baseline or the candidate instance, picked at random.
     #[schemars(range(min = 1, max = 1000))]
     pub units: u32,
     /// When the plan's first unit begins, as an RFC 3339 timestamp in the

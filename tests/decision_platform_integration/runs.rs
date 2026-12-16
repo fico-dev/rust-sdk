@@ -8,7 +8,7 @@ use fico_sdk::decision::platform::{
 };
 use serde_json::{Value, json};
 
-use crate::environments::Environments;
+use crate::instances::Instances;
 use crate::suite::{Content, Input, Suite, join_all, polling};
 
 /// The runs that the later stages use.
@@ -21,7 +21,7 @@ pub struct Runs {
     pub first: String,
 }
 
-pub async fn run(suite: &Suite, environments: &Environments) -> Runs {
+pub async fn run(suite: &Suite, instances: &Instances) -> Runs {
     let platform = &suite.platform;
     let workspace_id = &suite.workspace_id;
     let input = suite.input();
@@ -48,14 +48,14 @@ pub async fn run(suite: &Suite, environments: &Environments) -> Runs {
         .unwrap();
 
     // Start runs in different ways.
-    let on = |environment_id: &str| RunCreateParams {
-        environment_id: Some(environment_id.to_owned()),
+    let on = |instance_id: &str| RunCreateParams {
+        instance_id: Some(instance_id.to_owned()),
         ..input.create()
     };
     let starts = [
         input.create(),
-        on(&environments.first),
-        on(&environments.second),
+        on(&instances.first),
+        on(&instances.second),
         on("latest"),
         RunCreateParams {
             options: suite.options(),

@@ -169,19 +169,18 @@ pub struct Metric {
     /// Comparison operator and tolerance of the metric.
     pub params: MetricParams,
     /// Statistic that sums up the metric's values over the runs of each
-    /// environment, for the comparison.
+    /// instance, for the comparison.
     #[serde(deserialize_with = "super::or_unknown")]
     pub statistic: StatisticType,
 }
 
-/// An environment of an acceptance test, and the build it ran.
+/// An instance of an acceptance test, and the build it ran.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[non_exhaustive]
-pub struct ComparisonEnvironment {
-    /// ID of the environment (API: `instance_id`).
-    #[serde(rename = "instance_id")]
-    pub environment_id: String,
-    /// ID of the build the environment ran (API: `version_id`). The
+pub struct ComparisonInstance {
+    /// ID of the instance.
+    pub instance_id: String,
+    /// ID of the build the instance ran (API: `version_id`). The
     /// platform leaves it out when it has none.
     #[serde(
         rename = "version_id",
@@ -273,17 +272,16 @@ pub struct DistributionPercentiles {
     pub p99: f64,
 }
 
-/// Statistics of a metric for one environment of an acceptance test.
+/// Statistics of a metric for one instance of an acceptance test.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[non_exhaustive]
 pub struct ResultStatistics {
-    /// ID of the environment (API: `instance_id`).
-    #[serde(rename = "instance_id")]
-    pub environment_id: String,
-    /// ID of the build the environment ran (API: `version_id`).
+    /// ID of the instance.
+    pub instance_id: String,
+    /// ID of the build the instance ran (API: `version_id`).
     #[serde(rename = "version_id")]
     pub build_id: String,
-    /// Number of runs of the environment.
+    /// Number of runs of the instance.
     pub number_of_runs_total: u64,
     /// Summary statistics of the metric's values.
     pub distribution_summary_statistics: DistributionSummaryStatistics,
@@ -295,9 +293,9 @@ pub struct ResultStatistics {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[non_exhaustive]
 pub struct MetricStatistics {
-    /// Statistics of the baseline environment.
+    /// Statistics of the baseline instance.
     pub control: ResultStatistics,
-    /// Statistics of the candidate environment.
+    /// Statistics of the candidate instance.
     pub candidate: ResultStatistics,
 }
 
@@ -333,7 +331,7 @@ pub struct AcceptanceTestResults {
     pub error: Option<String>,
 }
 
-/// An acceptance test: compares a candidate environment with a baseline on
+/// An acceptance test: compares a candidate instance with a baseline on
 /// metrics.
 ///
 /// The baseline is `control`, as in the API. An update returns only the ID,
@@ -360,12 +358,12 @@ pub struct AcceptanceTest {
     /// acceptance test's ID.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub experiment_id: Option<String>,
-    /// The baseline environment, and the build it ran.
+    /// The baseline instance, and the build it ran.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub control: Option<ComparisonEnvironment>,
-    /// The candidate environment, and the build it ran.
+    pub control: Option<ComparisonInstance>,
+    /// The candidate instance, and the build it ran.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub candidate: Option<ComparisonEnvironment>,
+    pub candidate: Option<ComparisonInstance>,
     /// The metrics that the acceptance test checks.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub metrics: Option<Vec<Metric>>,
