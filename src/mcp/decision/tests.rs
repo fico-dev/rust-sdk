@@ -1495,14 +1495,17 @@ async fn returns_the_guide() {
             );
         }
     }
-    // FICO names, and nothing out of scope.
-    for word in [
-        "app.yaml\n",
-        "environment",
-        "Nextmv Cloud",
-        "statistics",
-        "batch",
-    ] {
+    // FICO names, and nothing out of scope, in any case. The only Nextmv
+    // names left are the runtime images' registry and, in code spans, the
+    // `nextmv` Python library that an existing model may already use. The
+    // only environment is a binary build's, `build.environment`.
+    let guide = guide
+        .replace("ghcr.io/nextmv-io/", "")
+        .replace("`nextmv", "")
+        .replace("`build.environment`", "")
+        .replace("\n  environment:\n", "\n")
+        .to_lowercase();
+    for word in ["app.yaml\n", "environment", "nextmv", "statistics", "batch"] {
         assert!(!guide.contains(word), "{word:?}");
     }
 }
