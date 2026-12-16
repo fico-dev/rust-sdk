@@ -1093,7 +1093,7 @@ mod tests {
         }
         let scenario_id = check_scenarios(vec![scenario(Some("High demand"), "production", None)]);
         assert!(reason(scenario_id).contains("scenario ID `High demand`"));
-        let instance = check_scenarios(vec![scenario(None, "prod env", None)]);
+        let instance = check_scenarios(vec![scenario(None, "prod instance", None)]);
         assert!(reason(instance).contains("the instance ID of scenario `scenario-1`"));
         let input_set = check_scenarios(vec![Scenario {
             scenario_input: ScenarioInput {

@@ -269,11 +269,15 @@ pub(super) fn acceptance_item(test: &AcceptanceTest) -> Value {
         ("created_at", json!(test.created_at)),
         (
             "candidate_instance_id",
-            json!(test.candidate.as_ref().map(|env| &env.instance_id)),
+            json!(
+                test.candidate
+                    .as_ref()
+                    .map(|instance| &instance.instance_id)
+            ),
         ),
         (
             "baseline_instance_id",
-            json!(test.control.as_ref().map(|env| &env.instance_id)),
+            json!(test.control.as_ref().map(|instance| &instance.instance_id)),
         ),
         (
             "passed",
