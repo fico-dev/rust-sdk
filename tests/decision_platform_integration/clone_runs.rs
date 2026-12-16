@@ -12,17 +12,13 @@ pub async fn run(suite: &Suite, runs: &Runs) {
     let workspace_id = &suite.workspace_id;
     let original = &runs.first;
     let other_input = suite.other_input();
-    let queuing = |queuing: RunQueuing| RunCloneParams {
-        configuration: Some(RunConfiguration {
-            queuing: Some(queuing),
-            ..Default::default()
-        }),
-        ..Default::default()
-    };
 
-    // We can clone a run as it is, with a new input, with other options,
-    // with queuing disabled and with another queuing priority, and get back
-    // the new runs' IDs.
+    // We can clone a run as it is, with a new input, with other options and
+    // with queuing disabled, and get back the new runs' IDs. The queuing
+    // settings hold only on premium execution classes, and the suite's is
+    // standard: the platform may still queue the clone that disables
+    // queuing, which the suite does not check, and may ignore a queuing
+    // priority, so the suite makes no clone with one.
     let clones = [
         RunCloneParams::default(),
         other_input.clone_with(),
@@ -30,14 +26,16 @@ pub async fn run(suite: &Suite, runs: &Runs) {
             options: suite.options(),
             ..Default::default()
         },
-        queuing(RunQueuing {
-            disabled: Some(true),
+        RunCloneParams {
+            configuration: Some(RunConfiguration {
+                queuing: Some(RunQueuing {
+                    disabled: Some(true),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }),
             ..Default::default()
-        }),
-        queuing(RunQueuing {
-            priority: Some(4),
-            ..Default::default()
-        }),
+        },
     ];
     let mut run_ids = Vec::new();
     for params in clones {
@@ -48,10 +46,10 @@ pub async fn run(suite: &Suite, runs: &Runs) {
         assert_ne!(&created.run_id, original);
         run_ids.push(created.run_id);
     }
-    let [as_is, new_input, options, disabled, priority] = <[String; 5]>::try_from(run_ids).unwrap();
+    let [as_is, new_input, options, disabled] = <[String; 4]>::try_from(run_ids).unwrap();
     suite.log(&format!(
         "clone_runs: as is {as_is}, new input {new_input}, options {options}, \
-         queuing disabled {disabled}, priority {priority}"
+         queuing disabled {disabled}"
     ));
 
     // The cloned run is discoverable.
@@ -61,10 +59,8 @@ pub async fn run(suite: &Suite, runs: &Runs) {
         .unwrap();
 
     // The clones run to the end.
-    let results = join_all(
-        [&as_is, &new_input, &options, &disabled, &priority].map(|run_id| suite.wait(run_id)),
-    )
-    .await;
+    let results =
+        join_all([&as_is, &new_input, &options, &disabled].map(|run_id| suite.wait(run_id))).await;
     for (result, _) in &results {
         let status = result.information.metadata.status;
         assert!(ended(status), "{} is {status:?}", result.information.id);
@@ -81,9 +77,4 @@ pub async fn run(suite: &Suite, runs: &Runs) {
     let request_options = request_options.and_then(|o| o.request_options.as_ref());
     let option = request_options.and_then(|o| o.get(name));
     assert_eq!(option, Some(&Value::String(value.to_owned())));
-
-    // The clone takes the new queuing priority. Whether it skips the queue
-    // is not checked: on a standard execution class, the platform may queue
-    // a run that disables queuing.
-    assert_eq!(results[4].0.information.metadata.queuing_priority, Some(4));
 }
