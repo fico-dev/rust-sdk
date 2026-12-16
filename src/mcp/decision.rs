@@ -83,7 +83,7 @@ enum LocalRunPart {
 enum ListKind {
     Workspace,
     Build,
-    Environment,
+    Instance,
     Run,
     Acceptance,
     Scenario,
@@ -100,7 +100,7 @@ enum ListKind {
 #[serde(rename_all = "snake_case")]
 enum GetKind {
     Build,
-    Environment,
+    Instance,
     Acceptance,
     Scenario,
     Shadow,
@@ -117,7 +117,7 @@ enum GetKind {
 enum DeleteKind {
     Workspace,
     Build,
-    Environment,
+    Instance,
     Run,
     Acceptance,
     Scenario,
@@ -203,9 +203,9 @@ struct RunCompareArgs {
 struct RunCreateArgs {
     /// ID of the workspace.
     workspace_id: String,
-    /// ID of the environment to run on. Defaults to the workspace's default
-    /// environment, which `default` names too.
-    environment_id: Option<String>,
+    /// ID of the instance to run on. Defaults to the workspace's default
+    /// instance, which `default` names too.
+    instance_id: Option<String>,
     /// The input, as JSON. Set exactly one of `input`, `input_file`,
     /// `input_dir`, `managed_input_id` and `from_run_id`.
     input: Option<Value>,
@@ -237,10 +237,10 @@ struct RunCreateArgs {
 struct AcceptanceCreateArgs {
     /// ID of the workspace.
     workspace_id: String,
-    /// ID of the environment to test.
-    candidate_environment_id: String,
-    /// ID of the environment to compare it with.
-    baseline_environment_id: String,
+    /// ID of the instance to test.
+    candidate_instance_id: String,
+    /// ID of the instance to compare it with.
+    baseline_instance_id: String,
     /// ID of the input set to test on. Set it or `run_ids`.
     input_set_id: Option<String>,
     /// IDs of runs whose inputs make a new input set to test on, when there
@@ -276,12 +276,12 @@ struct ScenarioCreateArgs {
     wait_seconds: Option<u32>,
 }
 
-/// A scenario of a scenario test: an environment, and the option values to
+/// A scenario of a scenario test: an instance, and the option values to
 /// try on it.
 #[derive(Debug, Deserialize, JsonSchema)]
 struct ScenarioArgs {
-    /// ID of the environment to run on.
-    environment_id: String,
+    /// ID of the instance to run on.
+    instance_id: String,
     /// Values to try for each option, e.g. `{"solve.duration": ["5s",
     /// "10s"]}`. The scenario runs every combination.
     #[serde(default)]
@@ -381,9 +381,9 @@ struct LocalWorkspaceSyncArgs {
     src: PathBuf,
     /// ID of the platform workspace to upload the runs to.
     workspace_id: String,
-    /// ID of the platform environment to record the runs under. Defaults to
-    /// the workspace's default environment, which `default` also names.
-    environment_id: Option<String>,
+    /// ID of the platform instance to record the runs under. Defaults to
+    /// the workspace's default instance, which `default` also names.
+    instance_id: Option<String>,
     /// IDs of the local runs to upload. Defaults to every run not uploaded
     /// yet.
     #[serde(default)]
@@ -594,7 +594,7 @@ fn run_hint(
     }
 }
 
-/// A platform run's result: its information with its environment's name,
+/// A platform run's result: its information with its instance's name,
 /// the parts in `include`, and a hint.
 async fn platform_run_result(
     cx: &Context,
@@ -604,16 +604,16 @@ async fn platform_run_result(
     waited: u32,
 ) -> Result<Value> {
     let metadata = &information.metadata;
-    let mut environments = Names::new();
-    if !metadata.environment_id.is_empty()
-        && let Ok(environment) = platform
-            .get_environment(&metadata.workspace_id, &metadata.environment_id)
+    let mut instances = Names::new();
+    if !metadata.instance_id.is_empty()
+        && let Ok(instance) = platform
+            .get_instance(&metadata.workspace_id, &metadata.instance_id)
             .await
-        && !environment.name.is_empty()
+        && !instance.name.is_empty()
     {
-        environments.insert(environment.environment_id, environment.name);
+        instances.insert(instance.instance_id, instance.name);
     }
-    let mut result = views::run(&information, &environments);
+    let mut result = views::run(&information, &instances);
     let parts = platform_parts(include);
     parts::add_platform(platform, cx.local().ok(), &information, &parts, &mut result).await?;
     if let Some(hint) = run_hint(&information, "decision_run_get", &parts, waited) {
@@ -645,7 +645,7 @@ async fn local_run_result(
 enum Kind {
     Workspace,
     Build,
-    Environment,
+    Instance,
     Run,
     Acceptance,
     Scenario,
@@ -663,7 +663,7 @@ impl Kind {
         match self {
             Kind::Workspace => "workspace",
             Kind::Build => "build",
-            Kind::Environment => "environment",
+            Kind::Instance => "instance",
             Kind::Run => "run",
             Kind::Acceptance => "acceptance test",
             Kind::Scenario => "scenario test",
@@ -681,7 +681,7 @@ impl Kind {
         match self {
             Kind::Workspace => "workspace",
             Kind::Build => "build",
-            Kind::Environment => "environment",
+            Kind::Instance => "instance",
             Kind::Run => "run",
             Kind::Acceptance => "acceptance",
             Kind::Scenario => "scenario",
@@ -699,7 +699,7 @@ impl From<GetKind> for Kind {
     fn from(kind: GetKind) -> Kind {
         match kind {
             GetKind::Build => Kind::Build,
-            GetKind::Environment => Kind::Environment,
+            GetKind::Instance => Kind::Instance,
             GetKind::Acceptance => Kind::Acceptance,
             GetKind::Scenario => Kind::Scenario,
             GetKind::Shadow => Kind::Shadow,
@@ -717,7 +717,7 @@ impl From<DeleteKind> for Kind {
         match kind {
             DeleteKind::Workspace => Kind::Workspace,
             DeleteKind::Build => Kind::Build,
-            DeleteKind::Environment => Kind::Environment,
+            DeleteKind::Instance => Kind::Instance,
             DeleteKind::Run => Kind::Run,
             DeleteKind::Acceptance => Kind::Acceptance,
             DeleteKind::Scenario => Kind::Scenario,
@@ -752,11 +752,11 @@ async fn existing(
             .into_iter()
             .map(|b| (b.build_id, b.name))
             .collect(),
-        Kind::Environment => platform
-            .list_environments(ws)
+        Kind::Instance => platform
+            .list_instances(ws)
             .await?
             .into_iter()
-            .map(|e| (e.environment_id, e.name))
+            .map(|e| (e.instance_id, e.name))
             .collect(),
         Kind::Run => {
             let params = RunListParams {
@@ -820,7 +820,7 @@ async fn exists(platform: &Platform, workspace_id: &str, kind: Kind, id: &str) -
     match kind {
         Kind::Workspace => platform.workspace_exists(id).await,
         Kind::Build => platform.build_exists(workspace_id, id).await,
-        Kind::Environment => platform.environment_exists(workspace_id, id).await,
+        Kind::Instance => platform.instance_exists(workspace_id, id).await,
         Kind::Run => match platform.get_run_information(workspace_id, id).await {
             Ok(_) => Ok(true),
             Err(error) if missing(&error) => Ok(false),
@@ -1001,7 +1001,7 @@ async fn workspace_get(cx: Context, a: WorkspaceGetArgs) -> Result<Value> {
         Ok(workspace) => workspace,
         Err(error) => return Err(explain(platform, &workspace_id, error, &[]).await),
     };
-    let environments = platform.list_environments(&workspace_id).await?;
+    let instances = platform.list_instances(&workspace_id).await?;
     let mut builds = platform.list_builds(&workspace_id).await?;
     builds.sort_by(|a, b| b.created_at.cmp(&a.created_at));
     let params = RunListParams {
@@ -1010,10 +1010,10 @@ async fn workspace_get(cx: Context, a: WorkspaceGetArgs) -> Result<Value> {
     };
     let runs = platform.list_runs(&workspace_id, params).await?;
     let build_names = names(builds.iter().map(|b| (b.build_id.clone(), b.name.clone())));
-    let environment_names = names(
-        environments
+    let instance_names = names(
+        instances
             .iter()
-            .map(|e| (e.environment_id.clone(), e.name.clone())),
+            .map(|e| (e.instance_id.clone(), e.name.clone())),
     );
     let mut by_status: BTreeMap<String, u64> = BTreeMap::new();
     for run in &runs {
@@ -1059,9 +1059,9 @@ async fn workspace_get(cx: Context, a: WorkspaceGetArgs) -> Result<Value> {
             running_tests.push(test_item("switchback", &id, &name, &test.status));
         }
     }
-    let environments: Vec<Value> = environments
+    let instances: Vec<Value> = instances
         .iter()
-        .map(|environment| views::environment(environment, &build_names))
+        .map(|instance| views::instance(instance, &build_names))
         .collect();
     let latest_builds: Vec<Value> = builds
         .iter()
@@ -1071,7 +1071,7 @@ async fn workspace_get(cx: Context, a: WorkspaceGetArgs) -> Result<Value> {
     let recent_runs: Vec<Value> = runs
         .iter()
         .take(LATEST_RUNS)
-        .map(|run| views::run_item(run, &environment_names))
+        .map(|run| views::run_item(run, &instance_names))
         .collect();
     let mut result = match views::workspace(&workspace) {
         Value::Object(fields) => fields,
@@ -1082,7 +1082,7 @@ async fn workspace_get(cx: Context, a: WorkspaceGetArgs) -> Result<Value> {
             "console_url",
             json!(platform.workspace_console_url(&workspace_id)),
         ),
-        ("environments", json!(environments)),
+        ("instances", json!(instances)),
         (
             "builds",
             json!({ "count": builds.len(), "latest": latest_builds }),
@@ -1098,12 +1098,12 @@ async fn workspace_get(cx: Context, a: WorkspaceGetArgs) -> Result<Value> {
         ("running_tests", json!(running_tests)),
     ]);
     result.extend(fields);
-    if environments.is_empty() {
+    if instances.is_empty() {
         result.insert(
             "hint".to_owned(),
             json!(
-                "The workspace has no environments yet: push it, create a build and an \
-                 environment through the operation tools, as `decision_guide` describes."
+                "The workspace has no instances yet: push it, create a build and an \
+                 instance through the operation tools, as `decision_guide` describes."
             ),
         );
     }
@@ -1252,14 +1252,14 @@ async fn list_items(
             .iter()
             .map(views::build)
             .collect(),
-        ListKind::Environment => {
+        ListKind::Instance => {
             let builds = platform.list_builds(ws).await?;
             let builds = names(builds.into_iter().map(|b| (b.build_id, b.name)));
             platform
-                .list_environments(ws)
+                .list_instances(ws)
                 .await?
                 .iter()
-                .map(|environment| views::environment(environment, &builds))
+                .map(|instance| views::instance(instance, &builds))
                 .collect()
         }
         ListKind::Run => {
@@ -1269,10 +1269,10 @@ async fn list_items(
                 ..RunListParams::default()
             };
             let runs = platform.list_runs(ws, params).await?;
-            let environments = platform.list_environments(ws).await?;
-            let environments = names(environments.into_iter().map(|e| (e.environment_id, e.name)));
+            let instances = platform.list_instances(ws).await?;
+            let instances = names(instances.into_iter().map(|e| (e.instance_id, e.name)));
             runs.iter()
-                .map(|run| views::run_item(run, &environments))
+                .map(|run| views::run_item(run, &instances))
                 .collect()
         }
         ListKind::Acceptance => newest(platform.list_acceptances(ws).await?, |t| &t.created_at)
@@ -1348,13 +1348,13 @@ async fn get_resource(
 ) -> Result<Value> {
     Ok(match kind {
         GetKind::Build => views::build(&platform.get_build(ws, id).await?),
-        GetKind::Environment => {
-            let environment = platform.get_environment(ws, id).await?;
+        GetKind::Instance => {
+            let instance = platform.get_instance(ws, id).await?;
             let mut builds = Names::new();
-            if let Ok(build) = platform.get_build(ws, &environment.build_id).await {
+            if let Ok(build) = platform.get_build(ws, &instance.build_id).await {
                 builds.insert(build.build_id, build.name);
             }
-            views::environment(&environment, &builds)
+            views::instance(&instance, &builds)
         }
         GetKind::Acceptance => {
             // The view leaves the runs out, so no check reads them.
@@ -1365,10 +1365,10 @@ async fn get_resource(
                 Ok((test, done))
             };
             let (test, done) = wait_until(waited, check).await?;
-            let environments = platform.list_environments(ws).await?;
-            let environments = names(environments.into_iter().map(|e| (e.environment_id, e.name)));
+            let instances = platform.list_instances(ws).await?;
+            let instances = names(instances.into_iter().map(|e| (e.instance_id, e.name)));
             with_test_hint(
-                views::acceptance(&test, &environments),
+                views::acceptance(&test, &instances),
                 done,
                 "acceptance",
                 waited,
@@ -1538,7 +1538,7 @@ async fn run_create(cx: Context, a: RunCreateArgs) -> Result<Value> {
     }
     let platform = cx.platform()?;
     let ws = required(a.workspace_id, "workspace_id")?;
-    let environment_id = given(a.environment_id);
+    let instance_id = given(a.instance_id);
     let managed_input_id = given(a.managed_input_id);
     let from_run_id = given(a.from_run_id);
     let input = given_input(a.input);
@@ -1557,7 +1557,7 @@ async fn run_create(cx: Context, a: RunCreateArgs) -> Result<Value> {
     let created = match &from_run_id {
         Some(run_id) => {
             let params = platform_ops::RunCloneParams {
-                environment_id: environment_id.clone(),
+                instance_id: instance_id.clone(),
                 options: a.options,
                 ..platform_ops::RunCloneParams::default()
             };
@@ -1569,7 +1569,7 @@ async fn run_create(cx: Context, a: RunCreateArgs) -> Result<Value> {
                 input_file,
                 input_dir,
                 managed_input_id: managed_input_id.clone(),
-                environment_id: environment_id.clone(),
+                instance_id: instance_id.clone(),
                 options: a.options,
                 ..platform_ops::RunCreateParams::default()
             };
@@ -1580,8 +1580,8 @@ async fn run_create(cx: Context, a: RunCreateArgs) -> Result<Value> {
         Ok(created) => created,
         Err(error) => {
             let mut ids = Vec::new();
-            if let Some(environment_id) = &environment_id {
-                ids.push((Kind::Environment, environment_id.as_str()));
+            if let Some(instance_id) = &instance_id {
+                ids.push((Kind::Instance, instance_id.as_str()));
             }
             if let Some(managed_input_id) = &managed_input_id {
                 ids.push((Kind::ManagedInput, managed_input_id.as_str()));
@@ -1616,8 +1616,8 @@ fn started_but(run_id: &str, get_tool: &str, error: &Error) -> Value {
 async fn acceptance_create(cx: Context, a: AcceptanceCreateArgs) -> Result<Value> {
     let platform = cx.platform()?;
     let ws = required(a.workspace_id, "workspace_id")?;
-    let candidate = required(a.candidate_environment_id, "candidate_environment_id")?;
-    let baseline = required(a.baseline_environment_id, "baseline_environment_id")?;
+    let candidate = required(a.candidate_instance_id, "candidate_instance_id")?;
+    let baseline = required(a.baseline_instance_id, "baseline_instance_id")?;
     let input_set_id = given(a.input_set_id);
     let run_ids: Vec<String> = a
         .run_ids
@@ -1667,8 +1667,8 @@ async fn acceptance_create(cx: Context, a: AcceptanceCreateArgs) -> Result<Value
     };
     let params = AcceptanceCreateParams {
         name,
-        baseline_environment_id: baseline.clone(),
-        candidate_environment_id: candidate.clone(),
+        baseline_instance_id: baseline.clone(),
+        candidate_instance_id: candidate.clone(),
         input_set_id: input_set_id.clone(),
         metrics: a.metrics,
         ..AcceptanceCreateParams::default()
@@ -1677,8 +1677,8 @@ async fn acceptance_create(cx: Context, a: AcceptanceCreateArgs) -> Result<Value
         Ok(test) => test,
         Err(error) => {
             let ids = [
-                (Kind::Environment, candidate.as_str()),
-                (Kind::Environment, baseline.as_str()),
+                (Kind::Instance, candidate.as_str()),
+                (Kind::Instance, baseline.as_str()),
                 (Kind::InputSet, input_set_id.as_str()),
             ];
             let error = explain(platform, &ws, error, &ids).await;
@@ -1727,12 +1727,12 @@ async fn scenario_create(cx: Context, a: ScenarioCreateArgs) -> Result<Value> {
     let platform = cx.platform()?;
     let ws = required(a.workspace_id, "workspace_id")?;
     let input_set_id = required(a.input_set_id, "input_set_id")?;
-    let mut environment_ids = Vec::new();
+    let mut instance_ids = Vec::new();
     let mut scenarios = Vec::with_capacity(a.scenarios.len());
     for (index, scenario) in a.scenarios.into_iter().enumerate() {
-        let field = format!("scenarios[{index}].environment_id");
-        let environment_id = required(scenario.environment_id, &field)?;
-        environment_ids.push(environment_id.clone());
+        let field = format!("scenarios[{index}].instance_id");
+        let instance_id = required(scenario.instance_id, &field)?;
+        instance_ids.push(instance_id.clone());
         let configuration: Vec<ScenarioConfiguration> = scenario
             .options
             .into_iter()
@@ -1740,7 +1740,7 @@ async fn scenario_create(cx: Context, a: ScenarioCreateArgs) -> Result<Value> {
             .collect();
         scenarios.push(Scenario {
             scenario_id: None,
-            environment_id,
+            instance_id,
             scenario_input: ScenarioInput {
                 scenario_input_type: ScenarioInputType::InputSet,
                 scenario_input_data: json!(input_set_id),
@@ -1757,9 +1757,9 @@ async fn scenario_create(cx: Context, a: ScenarioCreateArgs) -> Result<Value> {
     let created = match platform.create_scenario(&ws, params).await {
         Ok(created) => created,
         Err(error) => {
-            let mut ids: Vec<(Kind, &str)> = environment_ids
+            let mut ids: Vec<(Kind, &str)> = instance_ids
                 .iter()
-                .map(|id| (Kind::Environment, id.as_str()))
+                .map(|id| (Kind::Instance, id.as_str()))
                 .collect();
             ids.push((Kind::InputSet, input_set_id.as_str()));
             return Err(explain(platform, &ws, error, &ids).await);
@@ -1823,7 +1823,7 @@ async fn delete(cx: Context, a: DeleteArgs) -> Result<Value> {
     let deleted = match a.kind {
         DeleteKind::Workspace => platform.delete_workspace(ws, Default::default()).await,
         DeleteKind::Build => platform.delete_build(ws, id).await,
-        DeleteKind::Environment => platform.delete_environment(ws, id).await,
+        DeleteKind::Instance => platform.delete_instance(ws, id).await,
         DeleteKind::Run => platform.delete_run(ws, id, Default::default()).await,
         DeleteKind::Acceptance => platform.delete_acceptance(ws, id, Default::default()).await,
         DeleteKind::Scenario => platform.delete_scenario(ws, id, Default::default()).await,
@@ -1996,14 +1996,14 @@ async fn local_workspace_sync(cx: Context, a: LocalWorkspaceSyncArgs) -> Result<
     let (local, platform) = (cx.local()?, cx.platform()?);
     let workspace = required_src(a.src)?;
     let ws = required(a.workspace_id, "workspace_id")?;
-    let environment_id = given(a.environment_id);
+    let instance_id = given(a.instance_id);
     let params = WorkspaceSyncParams {
         run_ids: a
             .run_ids
             .into_iter()
             .filter_map(|id| given(Some(id)))
             .collect(),
-        environment_id: environment_id.clone(),
+        instance_id: instance_id.clone(),
     };
     let synced = match local
         .sync_workspace(&workspace, platform, &ws, params)
@@ -2011,9 +2011,9 @@ async fn local_workspace_sync(cx: Context, a: LocalWorkspaceSyncArgs) -> Result<
     {
         Ok(synced) => synced,
         Err(error @ Error::Status { .. }) => {
-            let ids: Vec<(Kind, &str)> = environment_id
+            let ids: Vec<(Kind, &str)> = instance_id
                 .iter()
-                .map(|id| (Kind::Environment, id.as_str()))
+                .map(|id| (Kind::Instance, id.as_str()))
                 .collect();
             return Err(explain(platform, &ws, error, &ids).await);
         }
@@ -2045,7 +2045,7 @@ async fn local_workspace_sync(cx: Context, a: LocalWorkspaceSyncArgs) -> Result<
         .collect();
     let result = object([
         ("workspace_id", json!(ws)),
-        ("environment_id", json!(environment_id)),
+        ("instance_id", json!(instance_id)),
         ("counts", json!(counts)),
         ("runs", json!(runs)),
         (
@@ -2077,10 +2077,10 @@ pub(crate) fn tools() -> Vec<Tool> {
         // Platform tools, served in both modes.
         Tool::new(
             "decision_workspace_get",
-            "Gets a workspace with what you need to work on it: its environments and the build \
+            "Gets a workspace with what you need to work on it: its instances and the build \
              each one runs, its latest builds, its recent runs by status and its running tests. \
              Call it first when you work on an existing workspace. To find a workspace, use \
-             `decision_list` with kind `workspace`; for one build, environment or test in \
+             `decision_list` with kind `workspace`; for one build, instance or test in \
              full, use `decision_get`.",
             workspace_get,
         )
@@ -2089,7 +2089,7 @@ pub(crate) fn tools() -> Vec<Tool> {
         Tool::new(
             "decision_list",
             "Lists the resources of one kind, newest first, with their names next to their IDs: \
-             workspaces, builds, environments, runs, tests, ensembles, input sets, managed \
+             workspaces, builds, instances, runs, tests, ensembles, input sets, managed \
              inputs or secrets. Use `status` to find e.g. failed runs or running \
              tests, and `limit` to see more than 20. To get one resource in full, use \
              `decision_get`, or `decision_run_get` for a run.",
@@ -2099,7 +2099,7 @@ pub(crate) fn tools() -> Vec<Tool> {
         .read_only(),
         Tool::new(
             "decision_get",
-            "Gets one resource of a workspace by kind and ID: a build, an environment, a test \
+            "Gets one resource of a workspace by kind and ID: a build, an instance, a test \
              with its results, an ensemble, an input set, a managed input or a secrets \
              collection, without the secret values. For acceptance and scenario tests, \
              `wait_seconds` waits for them to finish. For a workspace, use \
@@ -2121,7 +2121,7 @@ pub(crate) fn tools() -> Vec<Tool> {
             "decision_run_compare",
             "Compares the metrics and options of two or more runs side by side, platform runs \
              and local runs alike. Use it to choose between builds, options or inputs after \
-             running them. To see how a candidate environment did against a baseline on many \
+             running them. To see how a candidate instance did against a baseline on many \
              inputs, get its acceptance test with `decision_get` instead.",
             run_compare,
         )
@@ -2129,18 +2129,18 @@ pub(crate) fn tools() -> Vec<Tool> {
         .read_only(),
         Tool::new(
             "decision_run_create",
-            "Starts a run on a platform environment, with the input inline, from a file or \
+            "Starts a run on a platform instance, with the input inline, from a file or \
              directory (local mode only), from a managed input or from an earlier run \
              (`from_run_id`), and uploads it when needed. It waits up to `wait_seconds` (60 by \
              default) and returns what `decision_run_get` returns, or the current status if \
              the run is not done yet, so call `decision_run_get` to wait more. To run on several \
-             environments or option values at once, use `decision_scenario_create`.",
+             instances or option values at once, use `decision_scenario_create`.",
             run_create,
         )
         .with_title("Start a run"),
         Tool::new(
             "decision_acceptance_create",
-            "Starts an acceptance test: runs a candidate environment and a baseline environment \
+            "Starts an acceptance test: runs a candidate instance and a baseline instance \
              on the same inputs, and checks the candidate against the baseline with metrics. \
              The inputs are an input set (`input_set_id`), or the inputs of runs (`run_ids`), \
              which make a new input set. It waits up to `wait_seconds`; get its results later \
@@ -2150,7 +2150,7 @@ pub(crate) fn tools() -> Vec<Tool> {
         .with_title("Start an acceptance test"),
         Tool::new(
             "decision_scenario_create",
-            "Starts a scenario test: runs every scenario, an environment with option values to \
+            "Starts a scenario test: runs every scenario, an instance with option values to \
              try, on the same input set, to compare setups side by side. Every combination of a \
              scenario's option values becomes its own run. It waits up to `wait_seconds`; get \
              its results later with `decision_get` and kind `scenario`.",
@@ -2169,7 +2169,7 @@ pub(crate) fn tools() -> Vec<Tool> {
         Tool::new(
             "decision_delete",
             "Deletes one resource by kind and ID: a workspace with everything in it, a build, \
-             an environment, a run, a test, an ensemble, an input set, a managed input or a \
+             an instance, a run, a test, an ensemble, an input set, a managed input or a \
              secrets collection. Deleting cannot be undone. To stop a run instead, use \
              `decision_run_cancel`.",
             delete,

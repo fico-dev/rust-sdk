@@ -1,6 +1,6 @@
 //! Tracked runs: runs that ran outside the platform, recorded with their
 //! input, output and logs, from values and from files; a failed one; one in
-//! the default environment; a clone of one, which runs on the platform; and a
+//! the default instance; a clone of one, which runs on the platform; and a
 //! deleted one.
 
 use std::fs;
@@ -10,10 +10,10 @@ use fico_sdk::decision::platform::{RunCloneParams, RunLogsGetParams, RunTrackPar
 use fico_sdk::decision::{RunStatus, RunType, TrackedRun, TrackedRunStatus};
 use serde_json::json;
 
-use crate::environments::Environments;
+use crate::instances::Instances;
 use crate::suite::{Content, Input, Suite, join_all};
 
-pub async fn run(suite: &Suite, environments: &Environments) {
+pub async fn run(suite: &Suite, instances: &Instances) {
     let platform = &suite.platform;
     let workspace_id = &suite.workspace_id;
     let input = suite.input();
@@ -81,10 +81,10 @@ pub async fn run(suite: &Suite, environments: &Environments) {
 
     // We can track the runs.
     let mut run_ids = Vec::new();
-    for (tracked_run, environment_id, _) in &tracked {
+    for (tracked_run, instance_id, _) in &tracked {
         let params = RunTrackParams {
             tracked_run: tracked_run.clone(),
-            environment_id: environment_id.map(str::to_owned),
+            instance_id: instance_id.map(str::to_owned),
             ..Default::default()
         };
         let created = platform.track_run(workspace_id, params).await.unwrap();
@@ -93,14 +93,14 @@ pub async fn run(suite: &Suite, environments: &Environments) {
 
     // A tracked run is external, with its status, its input and its logs.
     let results = join_all(run_ids.iter().map(|run_id| suite.wait(run_id))).await;
-    for ((result, _), (_, environment_id, status)) in results.iter().zip(&tracked) {
+    for ((result, _), (_, instance_id, status)) in results.iter().zip(&tracked) {
         let run_id = &result.information.id;
         let metadata = &result.information.metadata;
         assert_eq!(metadata.status, *status, "{run_id}");
         let run_type = metadata.run_type.as_ref().and_then(|r| r.run_type);
         assert_eq!(run_type, Some(RunType::External), "{run_id}");
-        if environment_id.is_some() {
-            assert_eq!(metadata.environment_id, environments.first, "{run_id}");
+        if instance_id.is_some() {
+            assert_eq!(metadata.instance_id, instances.first, "{run_id}");
         }
         suite.assert_input(run_id, &input).await;
         let tracked_logs = platform
@@ -122,7 +122,7 @@ pub async fn run(suite: &Suite, environments: &Environments) {
     // We can delete a run, and then it is not found. The run is a tracked
     // run in `latest`: the platform refuses to delete a run that an
     // experiment holds, and the experiments, which run at the same time,
-    // hold runs of the suite's other environments.
+    // hold runs of the suite's other instances.
     platform
         .delete_run(workspace_id, &run_ids[0], Default::default())
         .await

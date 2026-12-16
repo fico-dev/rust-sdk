@@ -86,7 +86,7 @@ mod tests {
                 "options": {
                     "options_summary": [
                         { "name": "duration", "source": "run", "value": "10s" },
-                        { "name": "iterations", "source": "environment", "value": "50" }
+                        { "name": "iterations", "source": "instance", "value": "50" }
                     ]
                 }
             }

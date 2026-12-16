@@ -2,8 +2,8 @@
 //!
 //! On the wire a scenario test is a batch experiment with `type=scenario`;
 //! the SDK only exposes it as a scenario test. Fields use the API's names,
-//! except for the decision nouns (`scenario_id`, `workspace_id`,
-//! `environment_id`). On the wire they keep the API's names.
+//! except for the decision nouns (`scenario_id`, `workspace_id`). On the
+//! wire they keep the API's names.
 
 use std::collections::BTreeMap;
 
@@ -16,7 +16,7 @@ use super::run::Run;
 
 /// A scenario test, including its runs.
 ///
-/// A scenario test runs every scenario, an environment with an input and
+/// A scenario test runs every scenario, an instance with an input and
 /// option values, so their results can be compared.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[non_exhaustive]
@@ -57,16 +57,11 @@ pub struct ScenarioTest {
     /// ID of the scenario test's input set. Empty when each run names its
     /// own, as in the scenario tests this SDK creates.
     pub input_set_id: String,
-    /// IDs of the environments the scenario test runs (API:
-    /// `instance_ids`).
-    #[serde(
-        rename = "instance_ids",
-        default,
-        skip_serializing_if = "Option::is_none"
-    )]
-    pub environment_ids: Option<Vec<String>>,
+    /// IDs of the instances the scenario test runs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub instance_ids: Option<Vec<String>>,
     /// Distributions of the runs' metrics, grouped by scenario, option set
-    /// and environment. The platform leaves them out of a failed test.
+    /// and instance. The platform leaves them out of a failed test.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub grouped_distributional_summaries: Option<Vec<Map<String, Value>>>,
     /// Runs of the scenario test. Only
@@ -121,14 +116,9 @@ pub struct ScenarioTestMetadata {
     /// creates.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub input_set_id: Option<String>,
-    /// IDs of the environments the scenario test runs (API:
-    /// `instance_ids`). Only a list has them.
-    #[serde(
-        rename = "instance_ids",
-        default,
-        skip_serializing_if = "Option::is_none"
-    )]
-    pub environment_ids: Option<Vec<String>>,
+    /// IDs of the instances the scenario test runs. Only a list has them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub instance_ids: Option<Vec<String>>,
 }
 
 /// Information of a scenario test, as an update returns it.
@@ -216,16 +206,15 @@ pub struct ScenarioInput {
     pub scenario_input_data: Value,
 }
 
-/// A scenario of a scenario test: an environment, an input and option values.
+/// A scenario of a scenario test: an instance, an input and option values.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Scenario {
     /// ID of the scenario, unique in the test. Defaults to `scenario-<n>`,
     /// where `<n>` is its position in the list, from 1.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scenario_id: Option<String>,
-    /// ID of the environment the scenario runs (API: `instance_id`).
-    #[serde(rename = "instance_id")]
-    pub environment_id: String,
+    /// ID of the instance the scenario runs.
+    pub instance_id: String,
     /// Input of the scenario.
     pub scenario_input: ScenarioInput,
     /// Options to try, each with its values. The scenario runs every
@@ -257,7 +246,7 @@ mod tests {
             scenario,
             Scenario {
                 scenario_id: Some("rainy".to_owned()),
-                environment_id: "production".to_owned(),
+                instance_id: "production".to_owned(),
                 scenario_input: ScenarioInput {
                     scenario_input_type: ScenarioInputType::Input,
                     scenario_input_data: json!(["monday", "tuesday"]),
@@ -288,7 +277,7 @@ mod tests {
         .unwrap();
         assert_eq!(test.scenario_id, "scenario-1");
         assert_eq!(test.status, Some(ExperimentStatus::Completed));
-        assert_eq!(test.environment_ids, None);
+        assert_eq!(test.instance_ids, None);
         assert_eq!(test.grouped_distributional_summaries, None);
         assert_eq!(test.option_sets, None);
         let created = ScenarioTestCreated {

@@ -34,7 +34,7 @@ pub(crate) struct AcceptanceRef<P> {
 
 /// Parameters for [`Platform::create_acceptance`].
 ///
-/// `baseline_environment_id`, `candidate_environment_id`, `input_set_id`
+/// `baseline_instance_id`, `candidate_instance_id`, `input_set_id`
 /// and `metrics` are required in tool arguments. The `Default` value leaves
 /// them empty, which [`Platform::create_acceptance`] rejects, so set all
 /// four.
@@ -49,11 +49,11 @@ pub struct AcceptanceCreateParams {
     /// Description of the acceptance test.
     #[serde(default)]
     pub description: Option<String>,
-    /// ID of the environment to compare the candidate with.
-    pub baseline_environment_id: String,
-    /// ID of the environment to test.
-    pub candidate_environment_id: String,
-    /// ID of the input set to test on. Both environments run every input
+    /// ID of the instance to compare the candidate with.
+    pub baseline_instance_id: String,
+    /// ID of the instance to test.
+    pub candidate_instance_id: String,
+    /// ID of the input set to test on. Both instances run every input
     /// in it.
     pub input_set_id: String,
     /// The metrics that decide whether the candidate passes. Needs at least
@@ -107,10 +107,10 @@ struct BatchCreated {
 }
 
 impl Platform {
-    /// Creates an acceptance test that compares a candidate environment with a baseline.
+    /// Creates an acceptance test that compares a candidate instance with a baseline.
     ///
     /// It reads the input set, then creates the batch experiment that runs
-    /// every input of it on both environments, with the acceptance test's
+    /// every input of it on both instances, with the acceptance test's
     /// ID, then the acceptance test on it. An unset or empty
     /// `acceptance_id` is generated, and an unset or empty `name` defaults
     /// to the ID. Follow the test with [`Platform::get_acceptance`] and
@@ -124,7 +124,7 @@ impl Platform {
     /// # Errors
     ///
     /// Returns [`Error::Invalid`] before any request if `input_set_id`,
-    /// `baseline_environment_id`, `candidate_environment_id` or `metrics` is
+    /// `baseline_instance_id`, `candidate_instance_id` or `metrics` is
     /// empty, or a metric has an empty `field` or an `Unknown` value, and
     /// after the batch experiment is created if the platform gives it
     /// another ID than the acceptance test's.
@@ -145,8 +145,8 @@ impl Platform {
         // The platform would reject these only after the batch experiment
         // exists, and leave it behind.
         for (name, value) in [
-            ("baseline_environment_id", &params.baseline_environment_id),
-            ("candidate_environment_id", &params.candidate_environment_id),
+            ("baseline_instance_id", &params.baseline_instance_id),
+            ("candidate_instance_id", &params.candidate_instance_id),
         ] {
             if value.is_empty() {
                 return Err(Error::Invalid {
@@ -186,14 +186,11 @@ impl Platform {
             input_set.input_ids
         };
         let mut runs = Vec::with_capacity(2 * input_ids.len());
-        for environment_id in [
-            &params.candidate_environment_id,
-            &params.baseline_environment_id,
-        ] {
+        for instance_id in [&params.candidate_instance_id, &params.baseline_instance_id] {
             for input_id in &input_ids {
                 runs.push(ExperimentRun {
                     input_id: input_id.clone(),
-                    environment_id: Some(environment_id.clone()),
+                    instance_id: Some(instance_id.clone()),
                     input_set_id: Some(input_set.input_set_id.clone()),
                     ..ExperimentRun::default()
                 });
@@ -223,8 +220,8 @@ impl Platform {
             "id": acceptance_id,
             "name": name,
             "experiment_id": created.batch_id,
-            "control": { "instance_id": params.baseline_environment_id },
-            "candidate": { "instance_id": params.candidate_environment_id },
+            "control": { "instance_id": params.baseline_instance_id },
+            "candidate": { "instance_id": params.candidate_instance_id },
             "metrics": params.metrics,
         });
         if let Some(description) = params.description {
@@ -492,7 +489,7 @@ pub(crate) fn tools() -> Vec<Tool> {
     vec![
         Tool::new(
             "decision_platform_acceptance_create",
-            "Creates an acceptance test that compares a candidate environment with a baseline.",
+            "Creates an acceptance test that compares a candidate instance with a baseline.",
             |cx, a: InWorkspace<AcceptanceCreateParams>| async move {
                 cx.platform()?
                     .create_acceptance(&a.workspace_id, a.params)

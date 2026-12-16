@@ -1,4 +1,4 @@
-//! Tests for the platform environment operations and their tools, against
+//! Tests for the platform instance operations and their tools, against
 //! the mock server.
 
 mod mock_server;
@@ -7,17 +7,17 @@ mod support;
 use std::collections::BTreeMap;
 
 use fico_sdk::Error;
-use fico_sdk::decision::platform::{EnvironmentCreateParams, EnvironmentUpdateParams};
+use fico_sdk::decision::platform::{InstanceCreateParams, InstanceUpdateParams};
 use fico_sdk::decision::{
-    ContentFormat, EnvironmentConfiguration, Format, FormatInput, FormatOutput, RunQueuing,
+    ContentFormat, Format, FormatInput, FormatOutput, InstanceConfiguration, RunQueuing,
 };
 use fico_sdk::tool::{Context, ToolError};
 use mock_server::{MockResponse, MockServer};
 use serde_json::{Value, json};
 
-/// An environment as the platform returns it, with a field the SDK does not
+/// An instance as the platform returns it, with a field the SDK does not
 /// model (`working_directory`).
-fn environment_json() -> Value {
+fn instance_json() -> Value {
     json!({
         "id": "prod",
         "application_id": "routing",
@@ -38,15 +38,15 @@ fn environment_json() -> Value {
     })
 }
 
-/// An environment that runs through an integration.
+/// An instance that runs through an integration.
 fn integration_json() -> Value {
-    let mut environment = environment_json();
-    environment["configuration"] = json!({
+    let mut instance = instance_json();
+    instance["configuration"] = json!({
         "execution_class": "integration",
         "integration_id": "dbx",
         "queuing": { "priority": 6, "disabled": false },
     });
-    environment
+    instance
 }
 
 fn queuing(priority: Option<u32>, disabled: Option<bool>) -> Option<RunQueuing> {
@@ -62,17 +62,17 @@ fn json_format() -> Option<Format> {
     })
 }
 
-fn create_params(environment_id: &str) -> EnvironmentCreateParams {
-    EnvironmentCreateParams {
-        environment_id: Some(environment_id.to_owned()),
+fn create_params(instance_id: &str) -> InstanceCreateParams {
+    InstanceCreateParams {
+        instance_id: Some(instance_id.to_owned()),
         ..Default::default()
     }
 }
 
 #[tokio::test]
-async fn creates_an_environment() {
-    let server = MockServer::start(vec![MockResponse::json(200, environment_json())]).await;
-    let configuration = EnvironmentConfiguration {
+async fn creates_an_instance() {
+    let server = MockServer::start(vec![MockResponse::json(200, instance_json())]).await;
+    let configuration = InstanceConfiguration {
         execution_class: Some("6c9500mb870s".to_owned()),
         format: json_format(),
         options: Some(BTreeMap::from([(
@@ -83,15 +83,15 @@ async fn creates_an_environment() {
         queuing: queuing(Some(6), Some(false)),
         integration_id: None,
     };
-    let params = EnvironmentCreateParams {
-        environment_id: Some("prod".to_owned()),
+    let params = InstanceCreateParams {
+        instance_id: Some("prod".to_owned()),
         name: Some("Production".to_owned()),
         description: Some("Plans the daily routes.".to_owned()),
         configuration: Some(configuration.clone()),
         exist_ok: false,
     };
-    let environment = support::platform(&server)
-        .create_environment("routing", "v1", params)
+    let instance = support::platform(&server)
+        .create_instance("routing", "v1", params)
         .await
         .unwrap();
 
@@ -106,21 +106,21 @@ async fn creates_an_environment() {
             "name": "Production",
             "version_id": "v1",
             "description": "Plans the daily routes.",
-            "configuration": environment_json()["configuration"],
+            "configuration": instance_json()["configuration"],
         })
     );
-    assert_eq!(environment.environment_id, "prod");
-    assert_eq!(environment.workspace_id, "routing");
-    assert_eq!(environment.build_id, "v1");
-    assert_eq!(environment.configuration, configuration);
-    assert!(!environment.locked);
+    assert_eq!(instance.instance_id, "prod");
+    assert_eq!(instance.workspace_id, "routing");
+    assert_eq!(instance.build_id, "v1");
+    assert_eq!(instance.configuration, configuration);
+    assert!(!instance.locked);
 }
 
 #[tokio::test]
-async fn names_a_new_environment_after_its_id() {
-    let server = MockServer::start(vec![MockResponse::json(200, environment_json())]).await;
+async fn names_a_new_instance_after_its_id() {
+    let server = MockServer::start(vec![MockResponse::json(200, instance_json())]).await;
     support::platform(&server)
-        .create_environment("routing", "v1", create_params("prod"))
+        .create_instance("routing", "v1", create_params("prod"))
         .await
         .unwrap();
     let request = &server.requests()[0];
@@ -132,36 +132,36 @@ async fn names_a_new_environment_after_its_id() {
 
 #[tokio::test]
 async fn generates_an_id_when_none_is_set() {
-    let server = MockServer::start(vec![MockResponse::json(200, environment_json())]).await;
+    let server = MockServer::start(vec![MockResponse::json(200, instance_json())]).await;
     support::platform(&server)
-        .create_environment("routing", "v1", create_params(""))
+        .create_instance("routing", "v1", create_params(""))
         .await
         .unwrap();
     let body = support::body(&server.requests()[0]);
-    let environment_id = body["id"].as_str().unwrap();
-    let suffix = environment_id.strip_prefix("environment-").unwrap();
-    assert_eq!(suffix.len(), 8, "{environment_id}");
+    let instance_id = body["id"].as_str().unwrap();
+    let suffix = instance_id.strip_prefix("instance-").unwrap();
+    assert_eq!(suffix.len(), 8, "{instance_id}");
     assert!(
         suffix
             .bytes()
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit()),
-        "{environment_id}"
+        "{instance_id}"
     );
-    assert_eq!(body["name"], environment_id);
+    assert_eq!(body["name"], instance_id);
 }
 
 #[tokio::test]
-async fn returns_the_existing_environment_with_exist_ok() {
-    let server = MockServer::start(vec![MockResponse::json(200, environment_json())]).await;
-    let params = EnvironmentCreateParams {
+async fn returns_the_existing_instance_with_exist_ok() {
+    let server = MockServer::start(vec![MockResponse::json(200, instance_json())]).await;
+    let params = InstanceCreateParams {
         exist_ok: true,
         ..create_params("prod")
     };
-    let environment = support::platform(&server)
-        .create_environment("routing", "v1", params)
+    let instance = support::platform(&server)
+        .create_instance("routing", "v1", params)
         .await
         .unwrap();
-    assert_eq!(environment.environment_id, "prod");
+    assert_eq!(instance.instance_id, "prod");
     let requests = server.requests();
     assert_eq!(requests.len(), 1);
     assert_eq!(requests[0].method, "GET");
@@ -172,18 +172,18 @@ async fn returns_the_existing_environment_with_exist_ok() {
 }
 
 #[tokio::test]
-async fn creates_a_missing_environment_with_exist_ok() {
+async fn creates_a_missing_instance_with_exist_ok() {
     let server = MockServer::start(vec![
         MockResponse::new(404).body("app instance not found"),
-        MockResponse::json(200, environment_json()),
+        MockResponse::json(200, instance_json()),
     ])
     .await;
-    let params = EnvironmentCreateParams {
+    let params = InstanceCreateParams {
         exist_ok: true,
         ..create_params("prod")
     };
     support::platform(&server)
-        .create_environment("routing", "v1", params)
+        .create_instance("routing", "v1", params)
         .await
         .unwrap();
     let requests = server.requests();
@@ -200,12 +200,12 @@ async fn creates_a_missing_environment_with_exist_ok() {
 #[tokio::test]
 async fn stops_on_other_errors_with_exist_ok() {
     let server = MockServer::start(vec![MockResponse::new(500).body("boom")]).await;
-    let params = EnvironmentCreateParams {
+    let params = InstanceCreateParams {
         exist_ok: true,
         ..create_params("prod")
     };
     let err = support::platform(&server)
-        .create_environment("routing", "v1", params)
+        .create_instance("routing", "v1", params)
         .await
         .unwrap_err();
     assert!(matches!(err, Error::Status { status: 500, .. }), "{err}");
@@ -217,18 +217,18 @@ async fn stops_on_other_errors_with_exist_ok() {
 #[tokio::test]
 async fn needs_an_id_for_exist_ok() {
     let server = MockServer::start(Vec::new()).await;
-    let params = EnvironmentCreateParams {
+    let params = InstanceCreateParams {
         exist_ok: true,
         ..Default::default()
     };
     let err = support::platform(&server)
-        .create_environment("routing", "v1", params)
+        .create_instance("routing", "v1", params)
         .await
         .unwrap_err();
     assert!(matches!(err, Error::Invalid { .. }), "{err}");
     assert_eq!(
         err.to_string(),
-        "invalid argument: `exist_ok` needs an `environment_id`"
+        "invalid argument: `exist_ok` needs an `instance_id`"
     );
     assert!(server.requests().is_empty());
 }
@@ -236,21 +236,21 @@ async fn needs_an_id_for_exist_ok() {
 #[tokio::test]
 async fn accepts_queuing_priorities_from_1_to_9() {
     let server = MockServer::start(vec![
-        MockResponse::json(200, environment_json()),
-        MockResponse::json(200, environment_json()),
+        MockResponse::json(200, instance_json()),
+        MockResponse::json(200, instance_json()),
     ])
     .await;
     let platform = support::platform(&server);
     for priority in [1, 9] {
-        let params = EnvironmentCreateParams {
-            configuration: Some(EnvironmentConfiguration {
+        let params = InstanceCreateParams {
+            configuration: Some(InstanceConfiguration {
                 queuing: queuing(Some(priority), None),
                 ..Default::default()
             }),
             ..create_params("prod")
         };
         platform
-            .create_environment("routing", "v1", params)
+            .create_instance("routing", "v1", params)
             .await
             .unwrap();
     }
@@ -268,7 +268,7 @@ async fn accepts_queuing_priorities_from_1_to_9() {
 #[tokio::test]
 async fn rejects_an_unknown_input_format() {
     let server = MockServer::start(Vec::new()).await;
-    let configuration = EnvironmentConfiguration {
+    let configuration = InstanceConfiguration {
         format: Some(Format {
             format_input: FormatInput {
                 input_type: ContentFormat::Unknown,
@@ -277,12 +277,12 @@ async fn rejects_an_unknown_input_format() {
         }),
         ..Default::default()
     };
-    let params = EnvironmentCreateParams {
+    let params = InstanceCreateParams {
         configuration: Some(configuration),
         ..create_params("prod")
     };
     let err = support::platform(&server)
-        .create_environment("routing", "v1", params)
+        .create_instance("routing", "v1", params)
         .await
         .unwrap_err();
     assert_eq!(
@@ -297,31 +297,31 @@ async fn rejects_queuing_priorities_outside_1_to_9() {
     let server = MockServer::start(Vec::new()).await;
     let platform = support::platform(&server);
     for priority in [0, 10] {
-        let configuration = EnvironmentConfiguration {
+        let configuration = InstanceConfiguration {
             queuing: queuing(Some(priority), Some(true)),
             ..Default::default()
         };
         let message = format!(
             "invalid argument: the queuing `priority` must be between 1 and 9, not {priority}"
         );
-        let params = EnvironmentCreateParams {
+        let params = InstanceCreateParams {
             configuration: Some(configuration.clone()),
             ..create_params("prod")
         };
         let err = platform
-            .create_environment("routing", "v1", params)
+            .create_instance("routing", "v1", params)
             .await
             .unwrap_err();
         assert!(matches!(err, Error::Invalid { .. }), "{err}");
         assert_eq!(err.to_string(), message);
-        // An update checks it before it unlocks the environment, too.
-        let params = EnvironmentUpdateParams {
+        // An update checks it before it unlocks the instance, too.
+        let params = InstanceUpdateParams {
             configuration: Some(configuration),
             locked: Some(false),
             ..Default::default()
         };
         let err = platform
-            .update_environment("routing", "prod", params)
+            .update_instance("routing", "prod", params)
             .await
             .unwrap_err();
         assert_eq!(err.to_string(), message);
@@ -332,8 +332,8 @@ async fn rejects_queuing_priorities_outside_1_to_9() {
 #[tokio::test]
 async fn rejects_other_execution_classes_with_an_integration() {
     let server = MockServer::start(Vec::new()).await;
-    let params = EnvironmentCreateParams {
-        configuration: Some(EnvironmentConfiguration {
+    let params = InstanceCreateParams {
+        configuration: Some(InstanceConfiguration {
             execution_class: Some("6c9500mb870s".to_owned()),
             integration_id: Some("dbx".to_owned()),
             ..Default::default()
@@ -341,7 +341,7 @@ async fn rejects_other_execution_classes_with_an_integration() {
         ..create_params("prod")
     };
     let err = support::platform(&server)
-        .create_environment("routing", "v1", params)
+        .create_instance("routing", "v1", params)
         .await
         .unwrap_err();
     assert!(matches!(err, Error::Invalid { .. }), "{err}");
@@ -362,8 +362,8 @@ async fn runs_an_integration_on_the_integration_execution_class() {
     .await;
     let platform = support::platform(&server);
     for execution_class in [None, Some(String::new())] {
-        let params = EnvironmentCreateParams {
-            configuration: Some(EnvironmentConfiguration {
+        let params = InstanceCreateParams {
+            configuration: Some(InstanceConfiguration {
                 execution_class,
                 format: Some(Format {
                     format_input: FormatInput {
@@ -379,7 +379,7 @@ async fn runs_an_integration_on_the_integration_execution_class() {
             ..create_params("prod")
         };
         platform
-            .create_environment("routing", "v1", params)
+            .create_instance("routing", "v1", params)
             .await
             .unwrap();
     }
@@ -397,61 +397,56 @@ async fn runs_an_integration_on_the_integration_execution_class() {
 }
 
 #[tokio::test]
-async fn gets_an_environment() {
-    let server = MockServer::start(vec![MockResponse::json(200, environment_json())]).await;
-    let environment = support::platform(&server)
-        .get_environment("routing", "prod")
+async fn gets_an_instance() {
+    let server = MockServer::start(vec![MockResponse::json(200, instance_json())]).await;
+    let instance = support::platform(&server)
+        .get_instance("routing", "prod")
         .await
         .unwrap();
     let request = &server.requests()[0];
     assert_eq!(request.method, "GET");
     assert_eq!(request.target, "/v1/applications/routing/instances/prod");
-    assert_eq!(environment.name, "Production");
+    assert_eq!(instance.name, "Production");
     assert_eq!(
-        environment.configuration.queuing,
+        instance.configuration.queuing,
         queuing(Some(6), Some(false))
     );
     // Emitted JSON uses the API names, and leaves out what the SDK does not
     // model.
-    let mut expected = environment_json();
+    let mut expected = instance_json();
     expected
         .as_object_mut()
         .unwrap()
         .remove("working_directory");
-    assert_eq!(serde_json::to_value(&environment).unwrap(), expected);
+    assert_eq!(serde_json::to_value(&instance).unwrap(), expected);
 }
 
 #[tokio::test]
 async fn reads_new_content_formats_as_unknown() {
-    let mut environment = environment_json();
-    environment["configuration"]["format"]["input"]["type"] = json!("csv-archive");
-    let server = MockServer::start(vec![MockResponse::json(200, environment)]).await;
-    let environment = support::platform(&server)
-        .get_environment("routing", "prod")
+    let mut instance = instance_json();
+    instance["configuration"]["format"]["input"]["type"] = json!("csv-archive");
+    let server = MockServer::start(vec![MockResponse::json(200, instance)]).await;
+    let instance = support::platform(&server)
+        .get_instance("routing", "prod")
         .await
         .unwrap();
-    let format = environment.configuration.format.unwrap();
+    let format = instance.configuration.format.unwrap();
     assert_eq!(format.format_input.input_type, ContentFormat::Unknown);
 }
 
 #[tokio::test]
-async fn checks_whether_an_environment_exists() {
+async fn checks_whether_an_instance_exists() {
     let server = MockServer::start(vec![
-        MockResponse::json(200, environment_json()),
+        MockResponse::json(200, instance_json()),
         MockResponse::new(404).body("app instance not found"),
         MockResponse::new(500).body("boom"),
     ])
     .await;
     let platform = support::platform(&server);
-    assert!(
-        platform
-            .environment_exists("routing", "prod")
-            .await
-            .unwrap()
-    );
-    assert!(!platform.environment_exists("routing", "dev").await.unwrap());
+    assert!(platform.instance_exists("routing", "prod").await.unwrap());
+    assert!(!platform.instance_exists("routing", "dev").await.unwrap());
     let err = platform
-        .environment_exists("routing", "prod")
+        .instance_exists("routing", "prod")
         .await
         .unwrap_err();
     assert!(matches!(err, Error::Status { status: 500, .. }), "{err}");
@@ -467,26 +462,26 @@ async fn checks_whether_an_environment_exists() {
 }
 
 #[tokio::test]
-async fn lists_environments_across_pages() {
-    let mut second = environment_json();
+async fn lists_instances_across_pages() {
+    let mut second = instance_json();
     second["id"] = json!("dev");
     let server = MockServer::start(vec![
         MockResponse::json(
             200,
-            json!({ "items": [environment_json()], "next_page_token": "page-2" }),
+            json!({ "items": [instance_json()], "next_page_token": "page-2" }),
         ),
         MockResponse::json(200, json!({ "items": [second] })),
     ])
     .await;
-    let environments = support::platform(&server)
-        .list_environments("routing")
+    let instances = support::platform(&server)
+        .list_instances("routing")
         .await
         .unwrap();
-    let environment_ids: Vec<&str> = environments
+    let instance_ids: Vec<&str> = instances
         .iter()
-        .map(|environment| environment.environment_id.as_str())
+        .map(|instance| instance.instance_id.as_str())
         .collect();
-    assert_eq!(environment_ids, ["prod", "dev"]);
+    assert_eq!(instance_ids, ["prod", "dev"]);
 
     let requests = server.requests();
     assert_eq!(requests.len(), 2);
@@ -510,21 +505,21 @@ async fn lists_environments_across_pages() {
 
 #[tokio::test]
 async fn updates_only_the_fields_that_are_set() {
-    let mut updated = environment_json();
+    let mut updated = instance_json();
     updated["name"] = json!("Production EU");
     updated["version_id"] = json!("v2");
     let server = MockServer::start(vec![
-        MockResponse::json(200, environment_json()),
+        MockResponse::json(200, instance_json()),
         MockResponse::json(200, updated.clone()),
     ])
     .await;
-    let params = EnvironmentUpdateParams {
+    let params = InstanceUpdateParams {
         name: Some("Production EU".to_owned()),
         build_id: Some("v2".to_owned()),
         ..Default::default()
     };
-    let environment = support::platform(&server)
-        .update_environment("routing", "prod", params)
+    let instance = support::platform(&server)
+        .update_instance("routing", "prod", params)
         .await
         .unwrap();
 
@@ -542,19 +537,19 @@ async fn updates_only_the_fields_that_are_set() {
     );
     // Everything else, `working_directory` included, goes back as it came.
     assert_eq!(support::body(&requests[1]), updated);
-    assert_eq!(environment.name, "Production EU");
-    assert_eq!(environment.build_id, "v2");
+    assert_eq!(instance.name, "Production EU");
+    assert_eq!(instance.build_id, "v2");
 }
 
 #[tokio::test]
 async fn merges_configuration_changes_field_by_field() {
     let server = MockServer::start(vec![
-        MockResponse::json(200, environment_json()),
-        MockResponse::json(200, environment_json()),
+        MockResponse::json(200, instance_json()),
+        MockResponse::json(200, instance_json()),
     ])
     .await;
-    let params = EnvironmentUpdateParams {
-        configuration: Some(EnvironmentConfiguration {
+    let params = InstanceUpdateParams {
+        configuration: Some(InstanceConfiguration {
             execution_class: Some("8c16gb12h".to_owned()),
             queuing: queuing(Some(2), None),
             ..Default::default()
@@ -562,11 +557,11 @@ async fn merges_configuration_changes_field_by_field() {
         ..Default::default()
     };
     support::platform(&server)
-        .update_environment("routing", "prod", params)
+        .update_instance("routing", "prod", params)
         .await
         .unwrap();
     // The options, secrets and format stay, and so does `queuing.disabled`.
-    let mut expected = environment_json();
+    let mut expected = instance_json();
     expected["configuration"]["execution_class"] = json!("8c16gb12h");
     expected["configuration"]["queuing"] = json!({ "priority": 2, "disabled": false });
     assert_eq!(support::body(&server.requests()[1]), expected);
@@ -575,12 +570,12 @@ async fn merges_configuration_changes_field_by_field() {
 #[tokio::test]
 async fn replaces_the_options_and_the_format_as_a_whole() {
     let server = MockServer::start(vec![
-        MockResponse::json(200, environment_json()),
-        MockResponse::json(200, environment_json()),
+        MockResponse::json(200, instance_json()),
+        MockResponse::json(200, instance_json()),
     ])
     .await;
-    let params = EnvironmentUpdateParams {
-        configuration: Some(EnvironmentConfiguration {
+    let params = InstanceUpdateParams {
+        configuration: Some(InstanceConfiguration {
             format: Some(Format {
                 format_input: FormatInput {
                     input_type: ContentFormat::MultiFile,
@@ -596,10 +591,10 @@ async fn replaces_the_options_and_the_format_as_a_whole() {
         ..Default::default()
     };
     support::platform(&server)
-        .update_environment("routing", "prod", params)
+        .update_instance("routing", "prod", params)
         .await
         .unwrap();
-    let mut expected = environment_json();
+    let mut expected = instance_json();
     expected["configuration"]["format"] = json!({ "input": { "type": "multi-file" } });
     expected["configuration"]["options"] = json!({ "solve.iterations": "50" });
     assert_eq!(support::body(&server.requests()[1]), expected);
@@ -609,11 +604,11 @@ async fn replaces_the_options_and_the_format_as_a_whole() {
 async fn removes_the_integration_with_an_empty_id() {
     let server = MockServer::start(vec![
         MockResponse::json(200, integration_json()),
-        MockResponse::json(200, environment_json()),
+        MockResponse::json(200, instance_json()),
     ])
     .await;
-    let params = EnvironmentUpdateParams {
-        configuration: Some(EnvironmentConfiguration {
+    let params = InstanceUpdateParams {
+        configuration: Some(InstanceConfiguration {
             execution_class: Some("6c9500mb870s".to_owned()),
             integration_id: Some(String::new()),
             ..Default::default()
@@ -621,7 +616,7 @@ async fn removes_the_integration_with_an_empty_id() {
         ..Default::default()
     };
     support::platform(&server)
-        .update_environment("routing", "prod", params)
+        .update_instance("routing", "prod", params)
         .await
         .unwrap();
     assert_eq!(
@@ -637,7 +632,7 @@ async fn removes_the_integration_with_an_empty_id() {
 async fn leaves_the_integration_for_another_execution_class() {
     let server = MockServer::start(vec![
         MockResponse::json(200, integration_json()),
-        MockResponse::json(200, environment_json()),
+        MockResponse::json(200, instance_json()),
         MockResponse::json(200, integration_json()),
         MockResponse::json(200, integration_json()),
         MockResponse::json(200, integration_json()),
@@ -646,28 +641,28 @@ async fn leaves_the_integration_for_another_execution_class() {
     .await;
     let platform = support::platform(&server);
     let changes = [
-        EnvironmentConfiguration {
+        InstanceConfiguration {
             execution_class: Some("6c9500mb870s".to_owned()),
             ..Default::default()
         },
         // An empty class keeps the stored one, and other fields keep the
         // integration.
-        EnvironmentConfiguration {
+        InstanceConfiguration {
             execution_class: Some(String::new()),
             ..Default::default()
         },
-        EnvironmentConfiguration {
+        InstanceConfiguration {
             secrets_collection_id: Some("routing-secrets".to_owned()),
             ..Default::default()
         },
     ];
     for configuration in changes {
-        let params = EnvironmentUpdateParams {
+        let params = InstanceUpdateParams {
             configuration: Some(configuration),
             ..Default::default()
         };
         platform
-            .update_environment("routing", "prod", params)
+            .update_instance("routing", "prod", params)
             .await
             .unwrap();
     }
@@ -688,21 +683,21 @@ async fn leaves_the_integration_for_another_execution_class() {
 }
 
 #[tokio::test]
-async fn moves_an_environment_to_an_integration() {
+async fn moves_an_instance_to_an_integration() {
     let server = MockServer::start(vec![
-        MockResponse::json(200, environment_json()),
+        MockResponse::json(200, instance_json()),
         MockResponse::json(200, integration_json()),
     ])
     .await;
-    let params = EnvironmentUpdateParams {
-        configuration: Some(EnvironmentConfiguration {
+    let params = InstanceUpdateParams {
+        configuration: Some(InstanceConfiguration {
             integration_id: Some("dbx".to_owned()),
             ..Default::default()
         }),
         ..Default::default()
     };
     support::platform(&server)
-        .update_environment("routing", "prod", params)
+        .update_instance("routing", "prod", params)
         .await
         .unwrap();
     // The stored execution class gives way to `integration`.
@@ -714,26 +709,26 @@ async fn moves_an_environment_to_an_integration() {
 #[tokio::test]
 async fn adds_a_configuration_when_the_stored_one_is_missing() {
     for stored in [None, Some(Value::Null)] {
-        let mut environment = environment_json();
-        let object = environment.as_object_mut().unwrap();
+        let mut instance = instance_json();
+        let object = instance.as_object_mut().unwrap();
         object.remove("configuration");
         if let Some(stored) = stored {
             object.insert("configuration".to_owned(), stored);
         }
         let server = MockServer::start(vec![
-            MockResponse::json(200, environment),
-            MockResponse::json(200, environment_json()),
+            MockResponse::json(200, instance),
+            MockResponse::json(200, instance_json()),
         ])
         .await;
-        let params = EnvironmentUpdateParams {
-            configuration: Some(EnvironmentConfiguration {
+        let params = InstanceUpdateParams {
+            configuration: Some(InstanceConfiguration {
                 queuing: queuing(None, Some(true)),
                 ..Default::default()
             }),
             ..Default::default()
         };
         support::platform(&server)
-            .update_environment("routing", "prod", params)
+            .update_instance("routing", "prod", params)
             .await
             .unwrap();
         assert_eq!(
@@ -744,23 +739,23 @@ async fn adds_a_configuration_when_the_stored_one_is_missing() {
 }
 
 #[tokio::test]
-async fn locks_an_environment_after_updating_it() {
-    let mut locked = environment_json();
+async fn locks_an_instance_after_updating_it() {
+    let mut locked = instance_json();
     locked["description"] = json!("Frozen for the audit.");
     locked["locked"] = json!(true);
     let server = MockServer::start(vec![
-        MockResponse::json(200, environment_json()),
-        MockResponse::json(200, environment_json()),
+        MockResponse::json(200, instance_json()),
+        MockResponse::json(200, instance_json()),
         MockResponse::json(200, locked),
     ])
     .await;
-    let params = EnvironmentUpdateParams {
+    let params = InstanceUpdateParams {
         description: Some("Frozen for the audit.".to_owned()),
         locked: Some(true),
         ..Default::default()
     };
-    let environment = support::platform(&server)
-        .update_environment("routing", "prod", params)
+    let instance = support::platform(&server)
+        .update_instance("routing", "prod", params)
         .await
         .unwrap();
     let requests = server.requests();
@@ -782,27 +777,27 @@ async fn locks_an_environment_after_updating_it() {
     );
     assert_eq!(support::body(&requests[2]), json!({ "locked": true }));
     // The lock's response is the final state.
-    assert!(environment.locked);
-    assert_eq!(environment.description, "Frozen for the audit.");
+    assert!(instance.locked);
+    assert_eq!(instance.description, "Frozen for the audit.");
 }
 
 #[tokio::test]
-async fn unlocks_an_environment_before_updating_it() {
-    let mut updated = environment_json();
+async fn unlocks_an_instance_before_updating_it() {
+    let mut updated = instance_json();
     updated["name"] = json!("Production EU");
     let server = MockServer::start(vec![
-        MockResponse::json(200, environment_json()),
-        MockResponse::json(200, environment_json()),
+        MockResponse::json(200, instance_json()),
+        MockResponse::json(200, instance_json()),
         MockResponse::json(200, updated),
     ])
     .await;
-    let params = EnvironmentUpdateParams {
+    let params = InstanceUpdateParams {
         name: Some("Production EU".to_owned()),
         locked: Some(false),
         ..Default::default()
     };
-    let environment = support::platform(&server)
-        .update_environment("routing", "prod", params)
+    let instance = support::platform(&server)
+        .update_instance("routing", "prod", params)
         .await
         .unwrap();
     let requests = server.requests();
@@ -820,13 +815,13 @@ async fn unlocks_an_environment_before_updating_it() {
     );
     assert_eq!(support::body(&requests[0]), json!({ "locked": false }));
     assert_eq!(support::body(&requests[2])["name"], "Production EU");
-    assert_eq!(environment.name, "Production EU");
-    assert!(!environment.locked);
+    assert_eq!(instance.name, "Production EU");
+    assert!(!instance.locked);
 }
 
 #[tokio::test]
-async fn refuses_to_update_a_locked_environment() {
-    let mut stored = environment_json();
+async fn refuses_to_update_a_locked_instance() {
+    let mut stored = instance_json();
     stored["locked"] = json!(true);
     let server = MockServer::start(vec![
         MockResponse::json(200, stored.clone()),
@@ -836,19 +831,19 @@ async fn refuses_to_update_a_locked_environment() {
     let platform = support::platform(&server);
     // Locking it after the change doesn't unlock it for the change.
     for locked in [None, Some(true)] {
-        let params = EnvironmentUpdateParams {
+        let params = InstanceUpdateParams {
             name: Some("Production EU".to_owned()),
             locked,
             ..Default::default()
         };
         let err = platform
-            .update_environment("routing", "prod", params)
+            .update_instance("routing", "prod", params)
             .await
             .unwrap_err();
         assert!(matches!(err, Error::Invalid { .. }), "{err}");
         assert_eq!(
             err.to_string(),
-            "invalid argument: the environment is locked: set `locked` to false to update it"
+            "invalid argument: the instance is locked: set `locked` to false to update it"
         );
     }
     // Only the GETs went out, no PUT.
@@ -858,7 +853,7 @@ async fn refuses_to_update_a_locked_environment() {
 
 #[tokio::test]
 async fn only_locks_when_nothing_else_changes() {
-    let mut locked = environment_json();
+    let mut locked = instance_json();
     locked["locked"] = json!(true);
     let server = MockServer::start(vec![
         MockResponse::json(200, locked.clone()),
@@ -867,17 +862,17 @@ async fn only_locks_when_nothing_else_changes() {
     .await;
     let platform = support::platform(&server);
     // A configuration that sets no field changes nothing either.
-    for configuration in [None, Some(EnvironmentConfiguration::default())] {
-        let params = EnvironmentUpdateParams {
+    for configuration in [None, Some(InstanceConfiguration::default())] {
+        let params = InstanceUpdateParams {
             configuration,
             locked: Some(true),
             ..Default::default()
         };
-        let environment = platform
-            .update_environment("routing", "prod", params)
+        let instance = platform
+            .update_instance("routing", "prod", params)
             .await
             .unwrap();
-        assert!(environment.locked);
+        assert!(instance.locked);
     }
     for request in server.requests() {
         assert_eq!(request.method, "PUT");
@@ -893,31 +888,31 @@ async fn only_locks_when_nothing_else_changes() {
 async fn rejects_the_reserved_id_default() {
     let server = MockServer::start(Vec::new()).await;
     let platform = support::platform(&server);
-    let create = EnvironmentCreateParams {
-        environment_id: Some("default".to_owned()),
+    let create = InstanceCreateParams {
+        instance_id: Some("default".to_owned()),
         exist_ok: true,
         ..Default::default()
     };
     let err = platform
-        .create_environment("routing", "v1", create)
+        .create_instance("routing", "v1", create)
         .await
         .unwrap_err();
     assert_eq!(
         err.to_string(),
-        "invalid argument: `default` is reserved: it names the workspace's default environment"
+        "invalid argument: `default` is reserved: it names the workspace's default instance"
     );
-    let update = EnvironmentUpdateParams {
+    let update = InstanceUpdateParams {
         name: Some("Default".to_owned()),
         ..Default::default()
     };
     let err = platform
-        .update_environment("routing", "default", update)
+        .update_instance("routing", "default", update)
         .await
         .unwrap_err();
     assert!(matches!(err, Error::Invalid { .. }), "{err}");
     assert_eq!(
         err.to_string(),
-        "invalid argument: `default` is reserved: it names the workspace's default environment"
+        "invalid argument: `default` is reserved: it names the workspace's default instance"
     );
     // Before any request.
     assert!(server.requests().is_empty());
@@ -929,19 +924,19 @@ async fn rejects_an_update_that_changes_nothing() {
     let platform = support::platform(&server);
     let empty = [
         None,
-        Some(EnvironmentConfiguration::default()),
-        Some(EnvironmentConfiguration {
+        Some(InstanceConfiguration::default()),
+        Some(InstanceConfiguration {
             queuing: queuing(None, None),
             ..Default::default()
         }),
     ];
     for configuration in empty {
-        let params = EnvironmentUpdateParams {
+        let params = InstanceUpdateParams {
             configuration,
             ..Default::default()
         };
         let err = platform
-            .update_environment("routing", "prod", params)
+            .update_instance("routing", "prod", params)
             .await
             .unwrap_err();
         assert!(matches!(err, Error::Invalid { .. }), "{err}");
@@ -954,10 +949,10 @@ async fn rejects_an_update_that_changes_nothing() {
 }
 
 #[tokio::test]
-async fn deletes_an_environment() {
+async fn deletes_an_instance() {
     let server = MockServer::start(vec![MockResponse::new(204)]).await;
     support::platform(&server)
-        .delete_environment("routing", "prod")
+        .delete_instance("routing", "prod")
         .await
         .unwrap();
     let request = &server.requests()[0];
@@ -966,42 +961,42 @@ async fn deletes_an_environment() {
 }
 
 #[tokio::test]
-async fn encodes_environment_ids_in_paths() {
-    let server = MockServer::start(vec![MockResponse::json(200, environment_json())]).await;
+async fn encodes_instance_ids_in_paths() {
+    let server = MockServer::start(vec![MockResponse::json(200, instance_json())]).await;
     let platform = support::platform(&server);
     platform
-        .get_environment("my workspace", "prod?eu")
+        .get_instance("my workspace", "prod?eu")
         .await
         .unwrap();
     assert_eq!(
         server.requests()[0].target,
         "/v1/applications/my%20workspace/instances/prod%3Feu"
     );
-    for (workspace_id, environment_id) in [
+    for (workspace_id, instance_id) in [
         ("routing", ".."),
         ("..", "prod"),
         ("routing", ""),
         ("routing", "prod/eu"),
     ] {
         let err = platform
-            .delete_environment(workspace_id, environment_id)
+            .delete_instance(workspace_id, instance_id)
             .await
             .unwrap_err();
         assert!(
             matches!(err, Error::Invalid { .. }),
-            "{environment_id:?}: {err}"
+            "{instance_id:?}: {err}"
         );
-        let params = EnvironmentUpdateParams {
+        let params = InstanceUpdateParams {
             locked: Some(false),
             ..Default::default()
         };
         let err = platform
-            .update_environment(workspace_id, environment_id, params)
+            .update_instance(workspace_id, instance_id, params)
             .await
             .unwrap_err();
         assert!(
             matches!(err, Error::Invalid { .. }),
-            "{environment_id:?}: {err}"
+            "{instance_id:?}: {err}"
         );
     }
     assert_eq!(server.requests().len(), 1);
@@ -1010,12 +1005,12 @@ async fn encodes_environment_ids_in_paths() {
 #[tokio::test]
 async fn serves_the_create_tool() {
     let (result, requests) = support::serve_tool_ok(
-        vec![MockResponse::json(200, environment_json())],
-        "decision_platform_environment_create",
+        vec![MockResponse::json(200, instance_json())],
+        "decision_platform_instance_create",
         json!({
             "workspace_id": "routing",
             "build_id": "v1",
-            "environment_id": "prod",
+            "instance_id": "prod",
             "configuration": { "execution_class": "6c9500mb870s", "queuing": { "priority": 3 } },
         }),
     )
@@ -1041,8 +1036,8 @@ async fn the_create_tool_needs_a_build_id() {
     let cx = Context::new().with_platform(support::platform(&server));
     let err = support::call_tool(
         cx,
-        "decision_platform_environment_create",
-        json!({ "workspace_id": "routing", "environment_id": "prod" }),
+        "decision_platform_instance_create",
+        json!({ "workspace_id": "routing", "instance_id": "prod" }),
     )
     .await
     .unwrap_err();
@@ -1054,9 +1049,9 @@ async fn the_create_tool_needs_a_build_id() {
 #[tokio::test]
 async fn serves_the_get_tool() {
     let (result, requests) = support::serve_tool_ok(
-        vec![MockResponse::json(200, environment_json())],
-        "decision_platform_environment_get",
-        json!({ "workspace_id": "routing", "environment_id": "prod" }),
+        vec![MockResponse::json(200, instance_json())],
+        "decision_platform_instance_get",
+        json!({ "workspace_id": "routing", "instance_id": "prod" }),
     )
     .await;
     assert_eq!(
@@ -1070,8 +1065,8 @@ async fn serves_the_get_tool() {
 async fn serves_the_exists_tool() {
     let (result, requests) = support::serve_tool_ok(
         vec![MockResponse::new(404).body("app instance not found")],
-        "decision_platform_environment_exists",
-        json!({ "workspace_id": "routing", "environment_id": "prod" }),
+        "decision_platform_instance_exists",
+        json!({ "workspace_id": "routing", "instance_id": "prod" }),
     )
     .await;
     assert_eq!(
@@ -1086,9 +1081,9 @@ async fn serves_the_list_tool() {
     let (result, requests) = support::serve_tool_ok(
         vec![MockResponse::json(
             200,
-            json!({ "items": [environment_json()] }),
+            json!({ "items": [instance_json()] }),
         )],
-        "decision_platform_environment_list",
+        "decision_platform_instance_list",
         json!({ "workspace_id": "routing" }),
     )
     .await;
@@ -1101,19 +1096,19 @@ async fn serves_the_list_tool() {
 
 #[tokio::test]
 async fn serves_the_update_tool() {
-    let mut locked = environment_json();
+    let mut locked = instance_json();
     locked["configuration"]["options"] = json!({ "solve.duration": "30s" });
     locked["locked"] = json!(true);
     let (result, requests) = support::serve_tool_ok(
         vec![
-            MockResponse::json(200, environment_json()),
-            MockResponse::json(200, environment_json()),
+            MockResponse::json(200, instance_json()),
+            MockResponse::json(200, instance_json()),
             MockResponse::json(200, locked),
         ],
-        "decision_platform_environment_update",
+        "decision_platform_instance_update",
         json!({
             "workspace_id": "routing",
-            "environment_id": "prod",
+            "instance_id": "prod",
             "configuration": { "options": { "solve.duration": "30s" } },
             "locked": true,
         }),
@@ -1135,8 +1130,8 @@ async fn serves_the_update_tool() {
 async fn serves_the_delete_tool() {
     let (result, requests) = support::serve_tool_ok(
         vec![MockResponse::new(204)],
-        "decision_platform_environment_delete",
-        json!({ "workspace_id": "routing", "environment_id": "prod" }),
+        "decision_platform_instance_delete",
+        json!({ "workspace_id": "routing", "instance_id": "prod" }),
     )
     .await;
     assert_eq!(requests[0].method, "DELETE");

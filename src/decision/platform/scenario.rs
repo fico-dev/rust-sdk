@@ -46,7 +46,7 @@ pub struct ScenarioCreateParams {
     /// Description of the scenario test.
     #[serde(default)]
     pub description: Option<String>,
-    /// The scenarios to run, each an environment with an input and options
+    /// The scenarios to run, each an instance with an input and options
     /// to try. Needs at least one.
     pub scenarios: Vec<Scenario>,
     /// How many more times to run each run: 0, the default, runs each once,
@@ -110,8 +110,8 @@ enum ScenarioData {
 struct CheckedScenario {
     /// ID of the scenario, given or defaulted.
     scenario_id: String,
-    /// ID of the environment the scenario runs.
-    environment_id: String,
+    /// ID of the instance the scenario runs.
+    instance_id: String,
     /// Input of the scenario.
     data: ScenarioData,
     /// Option values of each of the scenario's option sets.
@@ -123,8 +123,8 @@ struct CheckedScenario {
 struct ResolvedScenario {
     /// ID of the scenario.
     scenario_id: String,
-    /// ID of the environment the scenario runs.
-    environment_id: String,
+    /// ID of the instance the scenario runs.
+    instance_id: String,
     /// Option values of each of the scenario's option sets.
     combinations: Vec<BTreeMap<String, String>>,
     /// ID of the scenario's input set.
@@ -136,9 +136,9 @@ struct ResolvedScenario {
 impl Platform {
     /// Creates a scenario test from a list of scenarios.
     ///
-    /// Each scenario runs its environment on each of its inputs with every
+    /// Each scenario runs its instance on each of its inputs with every
     /// combination of its option values, `repetitions + 1` times. For each
-    /// scenario, in order, it gets the environment, then the input set: the
+    /// scenario, in order, it gets the instance, then the input set: the
     /// existing one, or a new one of the scenario's managed inputs, or, for
     /// new data, a new one of managed inputs it creates by uploading each
     /// item. Then it creates the test, whose option sets are named
@@ -160,10 +160,10 @@ impl Platform {
     /// reject the test only after the input sets exist:
     ///
     /// - `scenarios` is empty, or two scenarios have the same ID;
-    /// - a scenario has no environment ID, or its `scenario_input_data` does
+    /// - a scenario has no instance ID, or its `scenario_input_data` does
     ///   not have the shape its `scenario_input_type` needs, is empty, or has
     ///   more than 20 inputs;
-    /// - an ID (the test's, a scenario's, or a scenario's environment or
+    /// - an ID (the test's, a scenario's, or a scenario's instance or
     ///   input set) is not 2 to 128 letters, digits, `.`, `-` and `_`, with a
     ///   letter or digit at both ends;
     /// - the name, which defaults to the ID, is not 3 to 128 printable ASCII
@@ -217,8 +217,8 @@ impl Platform {
         }
         let mut resolved = Vec::with_capacity(scenarios.len());
         for scenario in scenarios {
-            // Checks that the environment exists: it is not used otherwise.
-            self.get_environment(workspace_id, &scenario.environment_id)
+            // Checks that the instance exists: it is not used otherwise.
+            self.get_instance(workspace_id, &scenario.instance_id)
                 .await?;
             let input_set = self
                 .scenario_input_set(
@@ -241,7 +241,7 @@ impl Platform {
             };
             resolved.push(ResolvedScenario {
                 scenario_id: scenario.scenario_id,
-                environment_id: scenario.environment_id,
+                instance_id: scenario.instance_id,
                 combinations: scenario.combinations,
                 input_set_id: input_set.input_set_id,
                 input_ids,
@@ -507,7 +507,7 @@ const MAX_REPETITIONS: u32 = MAX_RUNS as u32 - 1;
 /// `scenario-<n>`, with the scenario's position from 1.
 ///
 /// This also rejects what the platform would reject only after the
-/// scenarios before it created their input sets: an empty environment
+/// scenarios before it created their input sets: an empty instance
 /// ID, input set ID, managed input ID or list of inputs, more than 20
 /// inputs, a scenario ID or
 /// option name that the platform's patterns refuse, too many options or
@@ -534,14 +534,14 @@ fn check_scenarios(scenarios: Vec<Scenario>) -> Result<Vec<CheckedScenario>> {
                 reason: format!("more than one scenario has the ID `{scenario_id}`"),
             });
         }
-        if scenario.environment_id.is_empty() {
+        if scenario.instance_id.is_empty() {
             return Err(Error::Invalid {
-                reason: format!("scenario `{scenario_id}` needs an environment ID (`instance_id`)"),
+                reason: format!("scenario `{scenario_id}` needs an instance ID (`instance_id`)"),
             });
         }
         check_id(
-            &format!("the environment ID of scenario `{scenario_id}`"),
-            &scenario.environment_id,
+            &format!("the instance ID of scenario `{scenario_id}`"),
+            &scenario.instance_id,
         )?;
         let input = scenario.scenario_input;
         let data = scenario_data(
@@ -588,7 +588,7 @@ fn check_scenarios(scenarios: Vec<Scenario>) -> Result<Vec<CheckedScenario>> {
             })?;
         checked.push(CheckedScenario {
             scenario_id,
-            environment_id: scenario.environment_id,
+            instance_id: scenario.instance_id,
             data,
             combinations: combinations(&configuration),
         });
@@ -835,7 +835,7 @@ fn batch_runs(
                     runs.push(ExperimentRun {
                         input_id: input_id.clone(),
                         option_set: Some(option_set.clone()),
-                        environment_id: Some(scenario.environment_id.clone()),
+                        instance_id: Some(scenario.instance_id.clone()),
                         input_set_id: Some(scenario.input_set_id.clone()),
                         scenario_id: Some(scenario.scenario_id.clone()),
                         repetition: Some(repetition),
@@ -917,16 +917,16 @@ mod tests {
 
     use super::*;
 
-    /// A scenario of `environment_id` on the input set `last-week`, with
+    /// A scenario of `instance_id` on the input set `last-week`, with
     /// `configuration`.
     fn scenario(
         scenario_id: Option<&str>,
-        environment_id: &str,
+        instance_id: &str,
         configuration: Option<Vec<ScenarioConfiguration>>,
     ) -> Scenario {
         Scenario {
             scenario_id: scenario_id.map(str::to_owned),
-            environment_id: environment_id.to_owned(),
+            instance_id: instance_id.to_owned(),
             scenario_input: ScenarioInput {
                 scenario_input_type: ScenarioInputType::InputSet,
                 scenario_input_data: json!("last-week"),
@@ -978,14 +978,14 @@ mod tests {
         let scenarios = [
             ResolvedScenario {
                 scenario_id: "rainy".to_owned(),
-                environment_id: "production".to_owned(),
+                instance_id: "production".to_owned(),
                 combinations: vec![options(&[("x", "1")]), options(&[("x", "2")])],
                 input_set_id: "last-week".to_owned(),
                 input_ids: vec!["run-1".to_owned()],
             },
             ResolvedScenario {
                 scenario_id: "sunny".to_owned(),
-                environment_id: "staging".to_owned(),
+                instance_id: "staging".to_owned(),
                 combinations: vec![BTreeMap::new()],
                 input_set_id: "weekdays".to_owned(),
                 input_ids: vec!["monday".to_owned(), "tuesday".to_owned()],
@@ -1002,7 +1002,7 @@ mod tests {
                 (
                     run.input_id,
                     run.option_set.unwrap(),
-                    run.environment_id.unwrap(),
+                    run.instance_id.unwrap(),
                     run.repetition.unwrap(),
                     run.run_number.unwrap(),
                 )
@@ -1018,11 +1018,11 @@ mod tests {
             ("tuesday", "sunny_0", "staging", 0, "7"),
             ("tuesday", "sunny_0", "staging", 1, "8"),
         ]
-        .map(|(input, set, environment, repetition, number)| {
+        .map(|(input, set, instance, repetition, number)| {
             (
                 input.to_owned(),
                 set.to_owned(),
-                environment.to_owned(),
+                instance.to_owned(),
                 repetition,
                 number.to_owned(),
             )
@@ -1055,8 +1055,8 @@ mod tests {
             scenario(None, "production", None),
         ]);
         assert!(reason(duplicate).contains("`scenario-2`"));
-        let no_environment = check_scenarios(vec![scenario(None, "", None)]);
-        assert!(reason(no_environment).contains("environment ID"));
+        let no_instance = check_scenarios(vec![scenario(None, "", None)]);
+        assert!(reason(no_instance).contains("instance ID"));
         let no_values = check_scenarios(vec![scenario(
             None,
             "production",
@@ -1093,8 +1093,8 @@ mod tests {
         }
         let scenario_id = check_scenarios(vec![scenario(Some("High demand"), "production", None)]);
         assert!(reason(scenario_id).contains("scenario ID `High demand`"));
-        let environment = check_scenarios(vec![scenario(None, "prod env", None)]);
-        assert!(reason(environment).contains("the environment ID of scenario `scenario-1`"));
+        let instance = check_scenarios(vec![scenario(None, "prod instance", None)]);
+        assert!(reason(instance).contains("the instance ID of scenario `scenario-1`"));
         let input_set = check_scenarios(vec![Scenario {
             scenario_input: ScenarioInput {
                 scenario_input_type: ScenarioInputType::InputSet,
@@ -1181,7 +1181,7 @@ mod tests {
     fn counts_runs_without_building_them() {
         let resolved = |combinations: usize, inputs: usize| ResolvedScenario {
             scenario_id: "rainy".to_owned(),
-            environment_id: "production".to_owned(),
+            instance_id: "production".to_owned(),
             combinations: vec![BTreeMap::new(); combinations],
             input_set_id: "last-week".to_owned(),
             input_ids: (0..inputs).map(|i| format!("input-{i}")).collect(),

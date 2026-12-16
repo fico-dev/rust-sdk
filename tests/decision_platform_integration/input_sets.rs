@@ -2,13 +2,13 @@
 
 use fico_sdk::decision::platform::{InputSetCreateParams, InputSetUpdateParams};
 
-use crate::environments::Environments;
+use crate::instances::Instances;
 use crate::runs::Runs;
 use crate::suite::Suite;
 use crate::support::{rfc3339, unix_now};
 
 /// Returns the input set that the experiments use.
-pub async fn run(suite: &Suite, environments: &Environments, runs: &Runs) -> String {
+pub async fn run(suite: &Suite, instances: &Instances, runs: &Runs) -> String {
     let platform = &suite.platform;
     let workspace_id = &suite.workspace_id;
     let now = unix_now();
@@ -23,7 +23,7 @@ pub async fn run(suite: &Suite, environments: &Environments, runs: &Runs) -> Str
         .await
         .unwrap();
     let params = InputSetCreateParams {
-        environment_id: Some(environments.first.clone()),
+        instance_id: Some(instances.first.clone()),
         maximum_runs: Some(20),
         end_time: Some(rfc3339(now)),
         start_time: Some(rfc3339(now - 24 * 60 * 60)),

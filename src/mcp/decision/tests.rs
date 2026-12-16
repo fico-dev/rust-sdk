@@ -56,8 +56,8 @@ fn listed() -> Vec<(&'static str, Risk, bool, Value)> {
             false,
             json!({
                 "workspace_id": "w",
-                "candidate_environment_id": "c",
-                "baseline_environment_id": "b",
+                "candidate_instance_id": "c",
+                "baseline_instance_id": "b",
                 "input_set_id": "i",
                 "metrics": [],
             }),
@@ -308,10 +308,10 @@ fn with_output(run_id: &str, output: Value) -> Value {
     run
 }
 
-/// The environment `environment_id` of `routing`, running `build_id`.
-fn environment_json(environment_id: &str, name: &str, build_id: &str) -> Value {
+/// The instance `instance_id` of `routing`, running `build_id`.
+fn instance_json(instance_id: &str, name: &str, build_id: &str) -> Value {
     json!({
-        "id": environment_id,
+        "id": instance_id,
         "application_id": "routing",
         "version_id": build_id,
         "name": name,
@@ -367,13 +367,13 @@ fn not_found(message: &str) -> MockResponse {
 // The platform tools.
 
 #[tokio::test]
-async fn gets_a_workspace_with_its_environments_builds_runs_and_tests() {
+async fn gets_a_workspace_with_its_instances_builds_runs_and_tests() {
     let server = MockServer::start(vec![
         MockResponse::json(
             200,
             json!({ "id": "routing", "name": "Routing", "default_instance_id": "production" }),
         ),
-        page(vec![environment_json("production", "Production", "v2")]),
+        page(vec![instance_json("production", "Production", "v2")]),
         page(vec![
             build_json("v1", "First", "2026-10-01T00:00:00Z"),
             build_json("v2", "Second", "2026-10-02T00:00:00Z"),
@@ -410,17 +410,17 @@ async fn gets_a_workspace_with_its_environments_builds_runs_and_tests() {
     );
     assert_eq!(result["workspace_id"], "routing");
     assert_eq!(result["name"], "Routing");
-    // Names next to IDs: the build each environment runs, and the
-    // environment each run ran in.
-    let environment = &result["environments"][0];
-    assert_eq!(environment["environment_id"], "production");
-    assert_eq!(environment["build_name"], "Second");
-    assert_eq!(environment["options"], json!({ "solve.duration": "10s" }));
+    // Names next to IDs: the build each instance runs, and the
+    // instance each run ran in.
+    let instance = &result["instances"][0];
+    assert_eq!(instance["instance_id"], "production");
+    assert_eq!(instance["build_name"], "Second");
+    assert_eq!(instance["options"], json!({ "solve.duration": "10s" }));
     assert_eq!(result["builds"]["count"], 2);
     assert_eq!(result["builds"]["latest"][0]["build_id"], "v2");
     let runs = &result["recent_runs"];
     assert_eq!(runs["by_status"], json!({ "failed": 1, "running": 1 }));
-    assert_eq!(runs["latest"][0]["environment_name"], "Production");
+    assert_eq!(runs["latest"][0]["instance_name"], "Production");
     assert_eq!(
         result["running_tests"],
         json!([{ "kind": "acceptance", "id": "acceptance-1", "name": "v2 vs v1", "status": "started" }])
@@ -543,10 +543,10 @@ async fn lists_twenty_resources_by_default() {
 }
 
 #[tokio::test]
-async fn lists_runs_by_status_with_their_environment_names() {
+async fn lists_runs_by_status_with_their_instance_names() {
     let server = MockServer::start(vec![
         MockResponse::json(200, json!({ "runs": [run_item_json("run-1", "failed")] })),
-        page(vec![environment_json("production", "Production", "v1")]),
+        page(vec![instance_json("production", "Production", "v1")]),
     ])
     .await;
     let args = json!({
@@ -561,8 +561,8 @@ async fn lists_runs_by_status_with_their_environment_names() {
             "run_id": "run-1",
             "status": "failed",
             "created_at": "2026-10-07T14:19:02Z",
-            "environment_id": "production",
-            "environment_name": "Production",
+            "instance_id": "production",
+            "instance_name": "Production",
             "build_id": "v1",
         }])
     );
@@ -575,7 +575,7 @@ async fn lists_runs_by_status_with_their_environment_names() {
 async fn needs_a_workspace_to_list_its_resources() {
     let server = MockServer::start(vec![]).await;
     for workspace_id in [Value::Null, json!(""), json!("   ")] {
-        let mut args = json!({ "kind": "environment" });
+        let mut args = json!({ "kind": "instance" });
         if !workspace_id.is_null() {
             args["workspace_id"] = workspace_id;
         }
@@ -586,20 +586,20 @@ async fn needs_a_workspace_to_list_its_resources() {
 }
 
 #[tokio::test]
-async fn gets_an_environment_with_its_build_name() {
+async fn gets_an_instance_with_its_build_name() {
     let server = MockServer::start(vec![
-        MockResponse::json(200, environment_json("production", "Production", "v2")),
+        MockResponse::json(200, instance_json("production", "Production", "v2")),
         MockResponse::json(200, build_json("v2", "Second", "2026-10-02T00:00:00Z")),
     ])
     .await;
-    let args = json!({ "kind": "environment", "workspace_id": "routing", "id": "production" });
+    let args = json!({ "kind": "instance", "workspace_id": "routing", "id": "production" });
     let result = call(context(&server, None), "decision_get", args)
         .await
         .unwrap();
     assert_eq!(
         result,
         json!({
-            "environment_id": "production",
+            "instance_id": "production",
             "name": "Production",
             "build_id": "v2",
             "build_name": "Second",
@@ -609,15 +609,15 @@ async fn gets_an_environment_with_its_build_name() {
 }
 
 #[tokio::test]
-async fn shows_that_an_environment_sets_no_options() {
-    let mut environment = environment_json("staging", "Staging", "v1");
-    environment["configuration"] = json!({ "execution_class": "6c9500mb870s" });
+async fn shows_that_an_instance_sets_no_options() {
+    let mut instance = instance_json("staging", "Staging", "v1");
+    instance["configuration"] = json!({ "execution_class": "6c9500mb870s" });
     let server = MockServer::start(vec![
-        MockResponse::json(200, environment),
+        MockResponse::json(200, instance),
         MockResponse::json(200, build_json("v1", "First", "2026-10-01T00:00:00Z")),
     ])
     .await;
-    let args = json!({ "kind": "environment", "workspace_id": "routing", "id": "staging" });
+    let args = json!({ "kind": "instance", "workspace_id": "routing", "id": "staging" });
     let result = call(context(&server, None), "decision_get", args)
         .await
         .unwrap();
@@ -625,22 +625,22 @@ async fn shows_that_an_environment_sets_no_options() {
 }
 
 #[tokio::test]
-async fn lists_the_environments_when_one_does_not_exist() {
+async fn lists_the_instances_when_one_does_not_exist() {
     let server = MockServer::start(vec![
         not_found("app instance with identifier routing not found"),
         MockResponse::json(200, json!({ "id": "routing" })),
         not_found("app instance with identifier routing not found"),
         page(vec![
-            environment_json("production", "Production", "v1"),
-            environment_json("staging", "Staging", "v1"),
+            instance_json("production", "Production", "v1"),
+            instance_json("staging", "Staging", "v1"),
         ]),
     ])
     .await;
-    let args = json!({ "kind": "environment", "workspace_id": "routing", "id": "prod" });
+    let args = json!({ "kind": "instance", "workspace_id": "routing", "id": "prod" });
     let reason = reason(call(context(&server, None), "decision_get", args).await);
     assert_eq!(
         reason,
-        "environment `prod` does not exist in workspace `routing`. Its environments: \
+        "instance `prod` does not exist in workspace `routing`. Its instances: \
          `production` (Production), `staging` (Staging)."
     );
 }
@@ -686,10 +686,10 @@ fn acceptance_json(status: &str) -> Value {
     })
 }
 
-/// The statistics of one environment of an acceptance test.
-fn statistics_json(environment_id: &str, mean: f64) -> Value {
+/// The statistics of one instance of an acceptance test.
+fn statistics_json(instance_id: &str, mean: f64) -> Value {
     json!({
-        "instance_id": environment_id,
+        "instance_id": instance_id,
         "version_id": "v1",
         "number_of_runs_total": 2,
         "distribution_summary_statistics": {
@@ -720,8 +720,8 @@ async fn gets_an_acceptance_test_with_its_results() {
     let server = MockServer::start(vec![
         MockResponse::json(200, completed),
         page(vec![
-            environment_json("production", "Production", "v1"),
-            environment_json("staging", "Staging", "v2"),
+            instance_json("production", "Production", "v1"),
+            instance_json("staging", "Staging", "v2"),
         ]),
     ])
     .await;
@@ -739,8 +739,8 @@ async fn gets_an_acceptance_test_with_its_results() {
     );
     assert_eq!(result.get("runs"), None);
     assert_eq!(result["passed"], true);
-    assert_eq!(result["candidate"]["environment_name"], "Staging");
-    assert_eq!(result["baseline"]["environment_name"], "Production");
+    assert_eq!(result["candidate"]["instance_name"], "Staging");
+    assert_eq!(result["baseline"]["instance_name"], "Production");
     assert_eq!(
         result["metrics"],
         json!([{
@@ -780,10 +780,10 @@ async fn returns_a_running_test_with_a_hint_when_the_wait_runs_out() {
 }
 
 #[tokio::test]
-async fn gets_a_run_with_its_metrics_and_environment_name() {
+async fn gets_a_run_with_its_metrics_and_instance_name() {
     let server = MockServer::start(vec![
         MockResponse::json(200, information_json("run-1", "succeeded")),
-        MockResponse::json(200, environment_json("production", "Production", "v1")),
+        MockResponse::json(200, instance_json("production", "Production", "v1")),
     ])
     .await;
     let args = json!({ "workspace_id": "routing", "run_id": "run-1" });
@@ -805,8 +805,8 @@ async fn gets_a_run_with_its_metrics_and_environment_name() {
             "description": "Weekly plan",
             "status": "succeeded",
             "workspace_id": "routing",
-            "environment_id": "production",
-            "environment_name": "Production",
+            "instance_id": "production",
+            "instance_name": "Production",
             "build_id": "v1",
             "created_at": "2026-10-07T14:19:02Z",
             "duration_ms": 5021.0,
@@ -827,7 +827,7 @@ async fn gets_a_run_with_its_metrics_and_environment_name() {
 async fn includes_small_parts_inline() {
     let server = MockServer::start(vec![
         MockResponse::json(200, information_json("run-1", "succeeded")),
-        MockResponse::json(200, environment_json("production", "Production", "v1")),
+        MockResponse::json(200, instance_json("production", "Production", "v1")),
         // `get_run` reads the metadata again, then the run with its output.
         MockResponse::json(200, information_json("run-1", "succeeded")),
         MockResponse::json(200, with_output("run-1", json!({ "solution": [1, 2] }))),
@@ -851,11 +851,11 @@ async fn caches_large_parts_in_local_mode_and_reads_them_again_without_a_downloa
     let large = "x".repeat(MAX_INLINE_BYTES as usize + 1);
     let server = MockServer::start(vec![
         MockResponse::json(200, information_json("run-1", "failed")),
-        MockResponse::json(200, environment_json("production", "Production", "v1")),
+        MockResponse::json(200, instance_json("production", "Production", "v1")),
         MockResponse::json(200, json!({ "log": large })),
-        // The second call: only the run and its environment.
+        // The second call: only the run and its instance.
         MockResponse::json(200, information_json("run-1", "failed")),
-        MockResponse::json(200, environment_json("production", "Production", "v1")),
+        MockResponse::json(200, instance_json("production", "Production", "v1")),
     ])
     .await;
     let cx = context(&server, Some(home.path()));
@@ -914,14 +914,14 @@ async fn downloads_multi_file_output_into_the_cache_once() {
     run["output"] = json!({ "url": url });
     let server = MockServer::start(vec![
         MockResponse::json(200, information.clone()),
-        MockResponse::json(200, environment_json("production", "Production", "v1")),
+        MockResponse::json(200, instance_json("production", "Production", "v1")),
         // `get_run` into the cache.
         MockResponse::json(200, information.clone()),
         MockResponse::json(200, run),
         MockResponse::json(200, json!({ "url": url })),
-        // The second call: only the run and its environment.
+        // The second call: only the run and its instance.
         MockResponse::json(200, information),
-        MockResponse::json(200, environment_json("production", "Production", "v1")),
+        MockResponse::json(200, instance_json("production", "Production", "v1")),
     ])
     .await;
     let cx = context(&server, Some(home.path()));
@@ -948,7 +948,7 @@ async fn downloads_multi_file_output_into_the_cache_once() {
             information["metadata"]["format"]["output"]["type"] = json!("multi-file");
             information
         }),
-        MockResponse::json(200, environment_json("production", "Production", "v1")),
+        MockResponse::json(200, instance_json("production", "Production", "v1")),
     ])
     .await;
     let args = json!({ "workspace_id": "routing", "run_id": "run-1", "include": ["output"] });
@@ -965,7 +965,7 @@ async fn links_large_parts_in_remote_mode_without_downloading_them() {
     information["metadata"]["output_size"] = json!(MAX_INLINE_BYTES + 1);
     let server = MockServer::start(vec![
         MockResponse::json(200, information),
-        MockResponse::json(200, environment_json("production", "Production", "v1")),
+        MockResponse::json(200, instance_json("production", "Production", "v1")),
     ])
     .await;
     let args = json!({ "workspace_id": "routing", "run_id": "run-1", "include": ["output"] });
@@ -985,7 +985,7 @@ async fn links_large_parts_in_remote_mode_without_downloading_them() {
 async fn says_why_a_part_is_missing() {
     let server = MockServer::start(vec![
         MockResponse::json(200, information_json("run-1", "running")),
-        MockResponse::json(200, environment_json("production", "Production", "v1")),
+        MockResponse::json(200, instance_json("production", "Production", "v1")),
     ])
     .await;
     let args = json!({
@@ -1011,7 +1011,7 @@ async fn waits_for_a_run_and_returns_its_status_when_the_wait_runs_out() {
         .collect();
     responses.push(MockResponse::json(
         200,
-        environment_json("production", "Production", "v1"),
+        instance_json("production", "Production", "v1"),
     ));
     let server = MockServer::start(responses).await;
     let args = json!({ "workspace_id": "routing", "run_id": "run-1", "wait_seconds": 1 });
@@ -1019,7 +1019,7 @@ async fn waits_for_a_run_and_returns_its_status_when_the_wait_runs_out() {
         .await
         .unwrap();
     assert_eq!(result["status"], "running");
-    assert_eq!(result["environment_name"], "Production");
+    assert_eq!(result["instance_name"], "Production");
     let hint = result["hint"].as_str().unwrap();
     assert!(hint.contains("still running after 1 s"), "{hint}");
     assert!(hint.contains("`decision_run_get`"), "{hint}");
@@ -1094,12 +1094,12 @@ async fn starts_a_run_waits_for_it_and_returns_it() {
     let server = MockServer::start(vec![
         MockResponse::json(200, json!({ "run_id": "run-1" })),
         MockResponse::json(200, information_json("run-1", "succeeded")),
-        MockResponse::json(200, environment_json("production", "Production", "v1")),
+        MockResponse::json(200, instance_json("production", "Production", "v1")),
     ])
     .await;
     let args = json!({
         "workspace_id": "routing",
-        "environment_id": "production",
+        "instance_id": "production",
         "input": { "orders": 3 },
         "options": { "solve.duration": "5s" },
         // Blank optional strings count as absent.
@@ -1124,11 +1124,11 @@ async fn starts_a_run_waits_for_it_and_returns_it() {
     );
     assert_eq!(result["run_id"], "run-1");
     assert_eq!(result["status"], "succeeded");
-    assert_eq!(result["environment_name"], "Production");
+    assert_eq!(result["instance_name"], "Production");
 }
 
 #[tokio::test]
-async fn starts_a_run_on_the_default_environment() {
+async fn starts_a_run_on_the_default_instance() {
     let server = MockServer::start(vec![
         MockResponse::json(
             200,
@@ -1136,12 +1136,12 @@ async fn starts_a_run_on_the_default_environment() {
         ),
         MockResponse::json(200, json!({ "run_id": "run-1" })),
         MockResponse::json(200, information_json("run-1", "queued")),
-        MockResponse::json(200, environment_json("production", "Production", "v1")),
+        MockResponse::json(200, instance_json("production", "Production", "v1")),
     ])
     .await;
     let args = json!({
         "workspace_id": "routing",
-        "environment_id": "default",
+        "instance_id": "default",
         "input": { "orders": 3 },
         "wait_seconds": 0,
     });
@@ -1164,7 +1164,7 @@ async fn runs_again_from_a_run() {
         MockResponse::json(200, json!({ "orders": 3 })),
         MockResponse::json(200, json!({ "run_id": "run-2" })),
         MockResponse::json(200, information_json("run-2", "queued")),
-        MockResponse::json(200, environment_json("production", "Production", "v1")),
+        MockResponse::json(200, instance_json("production", "Production", "v1")),
     ])
     .await;
     let args = json!({ "workspace_id": "routing", "from_run_id": "run-1", "wait_seconds": 0 });
@@ -1197,18 +1197,18 @@ async fn needs_exactly_one_input_to_start_a_run() {
 }
 
 #[tokio::test]
-async fn lists_the_environments_when_a_run_names_one_that_does_not_exist() {
+async fn lists_the_instances_when_a_run_names_one_that_does_not_exist() {
     let server = MockServer::start(vec![
         not_found("app instance with identifier routing not found"),
         MockResponse::json(200, json!({ "id": "routing" })),
         not_found("app instance with identifier routing not found"),
-        page(vec![environment_json("production", "Production", "v1")]),
+        page(vec![instance_json("production", "Production", "v1")]),
     ])
     .await;
-    let args = json!({ "workspace_id": "routing", "environment_id": "prod", "input": {} });
+    let args = json!({ "workspace_id": "routing", "instance_id": "prod", "input": {} });
     let reason = reason(call(context(&server, None), "decision_run_create", args).await);
     assert!(
-        reason.ends_with("Its environments: `production` (Production)."),
+        reason.ends_with("Its instances: `production` (Production)."),
         "{reason}"
     );
 }
@@ -1231,8 +1231,8 @@ async fn makes_an_input_set_of_runs_for_an_acceptance_test() {
     .await;
     let args = json!({
         "workspace_id": "routing",
-        "candidate_environment_id": "staging",
-        "baseline_environment_id": "production",
+        "candidate_instance_id": "staging",
+        "baseline_instance_id": "production",
         "input_set_id": "",
         "run_ids": ["run-1", "run-2"],
         "metrics": [{
@@ -1256,14 +1256,14 @@ async fn makes_an_input_set_of_runs_for_an_acceptance_test() {
     assert_eq!(body(&requests[0])["run_ids"], json!(["run-1", "run-2"]));
     let batch = body(&requests[2]);
     assert_eq!(batch["name"], "v2 vs v1");
-    let environments: Vec<&Value> = batch["runs"]
+    let instances: Vec<&Value> = batch["runs"]
         .as_array()
         .unwrap()
         .iter()
         .map(|run| &run["instance_id"])
         .collect();
     assert_eq!(
-        environments,
+        instances,
         ["staging", "staging", "production", "production"]
     );
 }
@@ -1273,8 +1273,8 @@ async fn needs_a_metric_before_making_an_input_set() {
     let server = MockServer::start(vec![]).await;
     let args = json!({
         "workspace_id": "routing",
-        "candidate_environment_id": "staging",
-        "baseline_environment_id": "production",
+        "candidate_instance_id": "staging",
+        "baseline_instance_id": "production",
         "run_ids": ["run-1"],
         "metrics": [],
     });
@@ -1292,8 +1292,8 @@ async fn names_the_input_set_it_made_when_the_test_fails() {
     });
     let args = json!({
         "workspace_id": "routing",
-        "candidate_environment_id": "staging",
-        "baseline_environment_id": "production",
+        "candidate_instance_id": "staging",
+        "baseline_instance_id": "production",
         "run_ids": ["run-1"],
         "metrics": [{
             "field": "cost", "metric_type": "direct-comparison", "statistic": "mean",
@@ -1325,7 +1325,7 @@ async fn names_the_input_set_it_made_when_the_test_fails() {
         "{failed}"
     );
     assert!(failed.ends_with(note), "{failed}");
-    // An environment that does not exist: the reason that lists the real
+    // An instance that does not exist: the reason that lists the real
     // ones, once, without a second prefix.
     let server = MockServer::start(vec![
         MockResponse::json(200, input_set.clone()),
@@ -1333,14 +1333,14 @@ async fn names_the_input_set_it_made_when_the_test_fails() {
         not_found("app instance with identifier routing not found"),
         MockResponse::json(200, json!({ "id": "routing" })),
         not_found("app instance with identifier routing not found"),
-        page(vec![environment_json("production", "Production", "v1")]),
+        page(vec![instance_json("production", "Production", "v1")]),
     ])
     .await;
     let missing = reason(call(context(&server, None), "decision_acceptance_create", args).await);
     assert_eq!(
         missing,
         format!(
-            "environment `staging` does not exist in workspace `routing`. Its environments: \
+            "instance `staging` does not exist in workspace `routing`. Its instances: \
              `production` (Production). {note}"
         )
     );
@@ -1351,8 +1351,8 @@ async fn needs_an_input_set_or_runs_for_an_acceptance_test() {
     let server = MockServer::start(vec![]).await;
     let args = json!({
         "workspace_id": "routing",
-        "candidate_environment_id": "staging",
-        "baseline_environment_id": "production",
+        "candidate_instance_id": "staging",
+        "baseline_instance_id": "production",
         "input_set_id": "last-week",
         "run_ids": ["run-1"],
         "metrics": [{
@@ -1383,7 +1383,7 @@ async fn starts_a_scenario_test_of_option_values() {
     let mut test = metadata.clone();
     test["input_set_id"] = json!("");
     let server = MockServer::start(vec![
-        MockResponse::json(200, environment_json("staging", "Staging", "v1")),
+        MockResponse::json(200, instance_json("staging", "Staging", "v1")),
         MockResponse::json(200, input_set),
         MockResponse::json(202, json!({ "id": "scenario-1" })),
         MockResponse::json(200, metadata),
@@ -1394,7 +1394,7 @@ async fn starts_a_scenario_test_of_option_values() {
     let args = json!({
         "workspace_id": "routing",
         "input_set_id": "last-week",
-        "scenarios": [{ "environment_id": "staging", "options": { "solve.duration": ["5s", "10s"] } }],
+        "scenarios": [{ "instance_id": "staging", "options": { "solve.duration": ["5s", "10s"] } }],
         "name": "Durations",
         "wait_seconds": 0,
     });
@@ -1480,8 +1480,8 @@ async fn returns_the_guide() {
     for operation in [
         "decision_platform_workspace_push",
         "decision_platform_build_create",
-        "decision_platform_environment_create",
-        "decision_platform_environment_update",
+        "decision_platform_instance_create",
+        "decision_platform_instance_update",
     ] {
         assert!(guide.contains(operation), "{operation}");
     }
@@ -1498,7 +1498,7 @@ async fn returns_the_guide() {
     // FICO names, and nothing out of scope.
     for word in [
         "app.yaml\n",
-        "instance",
+        "environment",
         "Nextmv Cloud",
         "statistics",
         "batch",
@@ -1696,7 +1696,7 @@ async fn syncs_local_runs_and_says_what_each_one_became() {
     let created = call(cx, "decision_local_run_create", run).await.unwrap();
     let run_id = created["run_id"].as_str().unwrap().to_owned();
     let bucket = MockServer::start(vec![MockResponse::new(200); 3]).await;
-    // The workspace, for its default environment, then the run.
+    // The workspace, for its default instance, then the run.
     let mut responses = vec![MockResponse::json(
         200,
         json!({ "id": "routing", "default_instance": "production" }),
@@ -1706,7 +1706,7 @@ async fn syncs_local_runs_and_says_what_each_one_became() {
     let cx = Context::new()
         .with_platform(platform(&server))
         .with_local(local);
-    let args = json!({ "src": workspace.src, "workspace_id": "routing", "environment_id": "" });
+    let args = json!({ "src": workspace.src, "workspace_id": "routing", "instance_id": "" });
     let result = call(cx.clone(), "decision_local_workspace_sync", args.clone())
         .await
         .unwrap();
@@ -1730,7 +1730,7 @@ async fn syncs_local_runs_and_says_what_each_one_became() {
             "POST /v1/applications/routing/runs?instance_id=production",
         ]
     );
-    // A blank environment counts as absent: the workspace's default one.
+    // A blank instance counts as absent: the workspace's default one.
     assert_eq!(bucket.requests().len(), 3);
 
     // A second sync sends nothing and says the run is already synced.
@@ -1744,7 +1744,7 @@ async fn syncs_local_runs_and_says_what_each_one_became() {
 
 #[cfg(unix)]
 #[tokio::test]
-async fn lists_the_environments_when_a_sync_names_one_that_does_not_exist() {
+async fn lists_the_instances_when_a_sync_names_one_that_does_not_exist() {
     let workspace = Workspace::new(SOLVER);
     let local = Local::with_home(workspace.home());
     let run = json!({ "src": workspace.src, "input": { "vehicles": 1 }, "wait_seconds": 30 });
@@ -1754,21 +1754,21 @@ async fn lists_the_environments_when_a_sync_names_one_that_does_not_exist() {
     let mut responses = track_responses(&bucket, 1);
     responses.pop();
     responses.extend([
-        // The tracked run, on an environment that does not exist.
+        // The tracked run, on an instance that does not exist.
         not_found("app instance with identifier routing not found"),
         MockResponse::json(200, json!({ "id": "routing" })),
         not_found("app instance with identifier routing not found"),
-        page(vec![environment_json("production", "Production", "v1")]),
+        page(vec![instance_json("production", "Production", "v1")]),
     ]);
     let server = MockServer::start(responses).await;
     let cx = Context::new()
         .with_platform(platform(&server))
         .with_local(local);
-    let args = json!({ "src": workspace.src, "workspace_id": "routing", "environment_id": "prod" });
+    let args = json!({ "src": workspace.src, "workspace_id": "routing", "instance_id": "prod" });
     let reason = reason(call(cx, "decision_local_workspace_sync", args).await);
     assert_eq!(
         reason,
-        "environment `prod` does not exist in workspace `routing`. Its environments: \
+        "instance `prod` does not exist in workspace `routing`. Its instances: \
          `production` (Production)."
     );
 }
@@ -1889,9 +1889,9 @@ async fn links_large_output_over_http_and_serves_it_with_the_callers_context() {
     let mut information = information_json("run-1", "succeeded");
     information["metadata"]["output_size"] = json!(MAX_INLINE_BYTES * 2);
     let api = MockServer::start(vec![
-        // `decision_run_get`: the run and its environment, no output.
+        // `decision_run_get`: the run and its instance, no output.
         MockResponse::json(200, information.clone()),
-        MockResponse::json(200, environment_json("production", "Production", "v1")),
+        MockResponse::json(200, instance_json("production", "Production", "v1")),
         // `resources/read`: the run's information, then its output.
         MockResponse::json(200, information.clone()),
         MockResponse::json(200, information.clone()),

@@ -26,7 +26,7 @@ fn input_set_json() -> Value {
     json!({
         "id": "last-week",
         "name": "Last week",
-        "description": "Runs of the production environment.",
+        "description": "Runs of the production instance.",
         "app_id": "routing",
         "created_at": "2026-10-01T12:00:00Z",
         "input_ids": ["run-1", "run-2"],
@@ -107,10 +107,10 @@ fn test_json(status: &str) -> Value {
     test
 }
 
-/// Statistics of one environment, as the platform sends them.
-fn statistics_json(environment_id: &str, build_id: &str, mean: Value) -> Value {
+/// Statistics of one instance, as the platform sends them.
+fn statistics_json(instance_id: &str, build_id: &str, mean: Value) -> Value {
     json!({
-        "instance_id": environment_id,
+        "instance_id": instance_id,
         "version_id": build_id,
         "number_of_runs_total": 2,
         "distribution_summary_statistics": {
@@ -158,8 +158,8 @@ fn updated_json() -> Value {
 /// Create parameters with only the required fields set.
 fn params() -> AcceptanceCreateParams {
     AcceptanceCreateParams {
-        baseline_environment_id: "production".to_owned(),
-        candidate_environment_id: "candidate".to_owned(),
+        baseline_instance_id: "production".to_owned(),
+        candidate_instance_id: "candidate".to_owned(),
         input_set_id: "last-week".to_owned(),
         metrics: vec![metric()],
         ..AcceptanceCreateParams::default()
@@ -198,7 +198,7 @@ async fn creates_an_acceptance_test_on_its_own_batch() {
     );
     assert_eq!(requests[1].method, "POST");
     assert_eq!(requests[1].target, format!("{EXPERIMENTS}/batch"));
-    let run = |input_id: &str, environment_id: &str| json!({ "input_id": input_id, "instance_id": environment_id, "input_set_id": "last-week" });
+    let run = |input_id: &str, instance_id: &str| json!({ "input_id": input_id, "instance_id": instance_id, "input_set_id": "last-week" });
     assert_eq!(
         support::body(&requests[1]),
         json!({
@@ -232,9 +232,9 @@ async fn creates_an_acceptance_test_on_its_own_batch() {
     assert_eq!(test.workspace_id.as_deref(), Some("routing"));
     assert_eq!(test.experiment_id.as_deref(), Some("acceptance-1"));
     let control = test.control.unwrap();
-    assert_eq!(control.environment_id, "production");
+    assert_eq!(control.instance_id, "production");
     assert_eq!(control.build_id.as_deref(), Some("v1"));
-    assert_eq!(test.candidate.unwrap().environment_id, "candidate");
+    assert_eq!(test.candidate.unwrap().instance_id, "candidate");
     assert_eq!(test.metrics, Some(vec![metric()]));
     assert_eq!(test.status, None);
     assert_eq!(test.results, None);
@@ -259,7 +259,7 @@ async fn runs_the_managed_inputs_of_an_input_set_without_run_inputs() {
         .unwrap();
 
     let requests = server.requests();
-    let run = |input_id: &str, environment_id: &str| json!({ "input_id": input_id, "instance_id": environment_id, "input_set_id": "weekdays" });
+    let run = |input_id: &str, instance_id: &str| json!({ "input_id": input_id, "instance_id": instance_id, "input_set_id": "weekdays" });
     assert_eq!(
         support::body(&requests[1])["runs"],
         json!([
@@ -313,17 +313,17 @@ async fn rejects_a_create_with_a_missing_field_before_any_request() {
         ..params()
     };
     let no_baseline = AcceptanceCreateParams {
-        baseline_environment_id: String::new(),
+        baseline_instance_id: String::new(),
         ..params()
     };
     let no_candidate = AcceptanceCreateParams {
-        candidate_environment_id: String::new(),
+        candidate_instance_id: String::new(),
         ..params()
     };
     let cases = [
         (no_input_set, "`input_set_id` must be set"),
-        (no_baseline, "`baseline_environment_id` must be set"),
-        (no_candidate, "`candidate_environment_id` must be set"),
+        (no_baseline, "`baseline_instance_id` must be set"),
+        (no_candidate, "`candidate_instance_id` must be set"),
         (no_metrics, "`metrics` needs at least one metric"),
     ];
     for (params, message) in cases {
@@ -448,13 +448,13 @@ async fn gets_an_acceptance_test_with_its_results_and_runs() {
     assert!(result.passed);
     assert_eq!(result.metric, metric());
     let control = &result.statistics.control;
-    assert_eq!(control.environment_id, "production");
+    assert_eq!(control.instance_id, "production");
     assert_eq!(control.build_id, "v1");
     assert_eq!(control.number_of_runs_total, 2);
     assert_eq!(control.distribution_summary_statistics.mean, 11.0);
     assert_eq!(control.distribution_percentiles.p50, 11.0);
     let candidate = &result.statistics.candidate;
-    assert_eq!(candidate.environment_id, "candidate");
+    assert_eq!(candidate.instance_id, "candidate");
     assert!(candidate.distribution_summary_statistics.mean.is_nan());
     let pairs = result.metric_pairs.as_ref().unwrap();
     assert_eq!(pairs["input-1"], [Some(10.0), Some(10.0)]);
@@ -835,8 +835,8 @@ fn create_args() -> Value {
     json!({
         "workspace_id": "routing",
         "acceptance_id": "acceptance-1",
-        "baseline_environment_id": "production",
-        "candidate_environment_id": "candidate",
+        "baseline_instance_id": "production",
+        "candidate_instance_id": "candidate",
         "input_set_id": "last-week",
         "metrics": [metric_json()],
     })

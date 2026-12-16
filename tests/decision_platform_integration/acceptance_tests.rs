@@ -8,17 +8,17 @@ use fico_sdk::decision::{
     StatisticType,
 };
 
-use crate::environments::Environments;
+use crate::instances::Instances;
 use crate::suite::{Suite, polling};
 
-pub async fn run(suite: &Suite, environments: &Environments, input_set_id: &str) {
+pub async fn run(suite: &Suite, instances: &Instances, input_set_id: &str) {
     let platform = &suite.platform;
     let workspace_id = &suite.workspace_id;
 
     // We can create an acceptance test and wait for its result.
     let params = AcceptanceCreateParams {
-        baseline_environment_id: environments.first.clone(),
-        candidate_environment_id: environments.second.clone(),
+        baseline_instance_id: instances.first.clone(),
+        candidate_instance_id: instances.second.clone(),
         metrics: vec![Metric {
             field: "result.value".to_owned(),
             metric_type: MetricType::DirectComparison,

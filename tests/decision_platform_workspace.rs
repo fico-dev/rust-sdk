@@ -64,8 +64,8 @@ async fn creates_a_workspace() {
         name: Some("Routing".to_owned()),
         description: Some("Routes vehicles.".to_owned()),
         is_workflow: Some(false),
-        default_environment_id: Some("prod".to_owned()),
-        default_experiment_environment: Some("staging".to_owned()),
+        default_instance_id: Some("prod".to_owned()),
+        default_experiment_instance: Some("staging".to_owned()),
         exist_ok: false,
     };
     let workspace = support::platform(&server)
@@ -91,9 +91,9 @@ async fn creates_a_workspace() {
     assert_eq!(workspace.workspace_id, "routing");
     assert_eq!(workspace.name.as_deref(), Some("Routing"));
     assert_eq!(workspace.workspace_type, Some(WorkspaceType::Custom));
-    assert_eq!(workspace.default_environment_id.as_deref(), Some("prod"));
+    assert_eq!(workspace.default_instance_id.as_deref(), Some("prod"));
     assert_eq!(
-        workspace.default_experiment_environment.as_deref(),
+        workspace.default_experiment_instance.as_deref(),
         Some("staging")
     );
     assert!(!workspace.locked);
@@ -355,7 +355,7 @@ async fn updates_only_the_fields_that_are_set() {
     .await;
     let params = WorkspaceUpdateParams {
         name: Some("Fleet Routing".to_owned()),
-        default_environment_id: Some("canary".to_owned()),
+        default_instance_id: Some("canary".to_owned()),
         ..Default::default()
     };
     let workspace = support::platform(&server)
@@ -372,7 +372,7 @@ async fn updates_only_the_fields_that_are_set() {
     // Everything else, `settings` included, goes back as it came.
     assert_eq!(support::body(&requests[1]), updated);
     assert_eq!(workspace.name.as_deref(), Some("Fleet Routing"));
-    assert_eq!(workspace.default_environment_id.as_deref(), Some("canary"));
+    assert_eq!(workspace.default_instance_id.as_deref(), Some("canary"));
 }
 
 #[tokio::test]
@@ -574,16 +574,16 @@ async fn reports_a_workspace_that_is_not_an_object_on_update() {
 }
 
 #[tokio::test]
-async fn rejects_default_as_a_default_environment() {
+async fn rejects_default_as_a_default_instance() {
     let server = MockServer::start(Vec::new()).await;
     let platform = support::platform(&server);
     let creates = [
         WorkspaceCreateParams {
-            default_environment_id: Some("default".to_owned()),
+            default_instance_id: Some("default".to_owned()),
             ..Default::default()
         },
         WorkspaceCreateParams {
-            default_experiment_environment: Some("default".to_owned()),
+            default_experiment_instance: Some("default".to_owned()),
             ..Default::default()
         },
     ];
@@ -591,16 +591,16 @@ async fn rejects_default_as_a_default_environment() {
         let err = platform.create_workspace(params).await.unwrap_err();
         assert_eq!(
             err.to_string(),
-            "invalid argument: `default` is reserved: it names the workspace's default environment"
+            "invalid argument: `default` is reserved: it names the workspace's default instance"
         );
     }
     let updates = [
         WorkspaceUpdateParams {
-            default_environment_id: Some("default".to_owned()),
+            default_instance_id: Some("default".to_owned()),
             ..Default::default()
         },
         WorkspaceUpdateParams {
-            default_experiment_environment: Some("default".to_owned()),
+            default_experiment_instance: Some("default".to_owned()),
             ..Default::default()
         },
     ];
@@ -612,7 +612,7 @@ async fn rejects_default_as_a_default_environment() {
         assert!(matches!(err, Error::Invalid { .. }), "{err}");
         assert_eq!(
             err.to_string(),
-            "invalid argument: `default` is reserved: it names the workspace's default environment"
+            "invalid argument: `default` is reserved: it names the workspace's default instance"
         );
     }
     // Before any request.
@@ -630,7 +630,7 @@ async fn rejects_an_empty_update() {
     assert_eq!(
         err.to_string(),
         "invalid argument: nothing to update: set `name`, `description`, \
-         `default_environment_id`, `default_experiment_environment`, `settings` or `locked`"
+         `default_instance_id`, `default_experiment_instance`, `settings` or `locked`"
     );
     assert!(server.requests().is_empty());
 }

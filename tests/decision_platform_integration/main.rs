@@ -17,9 +17,9 @@ mod builds;
 mod cleanup;
 mod clone_runs;
 mod ensembles;
-mod environments;
 mod init_workspace;
 mod input_sets;
+mod instances;
 mod managed_inputs;
 mod push;
 mod runs;
@@ -110,30 +110,30 @@ async fn stages(suite: &Suite) {
         .stage("init_workspace", init_workspace::run(suite))
         .await;
     suite.stage("push", push::run(suite)).await;
-    let (_, (build_id, environments, input_set_id)) =
+    let (_, (build_id, instances, input_set_id)) =
         tokio::join!(suite.stage("secrets", secrets::run(suite)), async {
             let build_id = suite.stage("builds", builds::run(suite)).await;
-            let environments = suite
-                .stage("environments", environments::run(suite, &build_id))
+            let instances = suite
+                .stage("instances", instances::run(suite, &build_id))
                 .await;
             let (input_set_id, _, _, _) = tokio::join!(
                 async {
-                    let runs = suite.stage("runs", runs::run(suite, &environments)).await;
+                    let runs = suite.stage("runs", runs::run(suite, &instances)).await;
                     let (_, _, input_set_id) = tokio::join!(
                         suite.stage("clone_runs", clone_runs::run(suite, &runs)),
                         suite.stage("managed_inputs", managed_inputs::run(suite, &runs)),
                         async {
                             let input_set_id = suite
-                                .stage("input_sets", input_sets::run(suite, &environments, &runs))
+                                .stage("input_sets", input_sets::run(suite, &instances, &runs))
                                 .await;
                             tokio::join!(
                                 suite.stage(
                                     "scenario_tests",
-                                    scenario_tests::run(suite, &environments, &input_set_id)
+                                    scenario_tests::run(suite, &instances, &input_set_id)
                                 ),
                                 suite.stage(
                                     "acceptance_tests",
-                                    acceptance_tests::run(suite, &environments, &input_set_id)
+                                    acceptance_tests::run(suite, &instances, &input_set_id)
                                 ),
                             );
                             input_set_id
@@ -141,28 +141,25 @@ async fn stages(suite: &Suite) {
                     );
                     input_set_id
                 },
-                suite.stage("track_runs", track_runs::run(suite, &environments)),
-                suite.stage("ensembles", ensembles::run(suite, &environments)),
+                suite.stage("track_runs", track_runs::run(suite, &instances)),
+                suite.stage("ensembles", ensembles::run(suite, &instances)),
                 async {
                     suite
-                        .stage("shadow_tests", shadow_tests::run(suite, &environments))
+                        .stage("shadow_tests", shadow_tests::run(suite, &instances))
                         .await;
                     // After the shadow test, so that the two tests do not
-                    // share the environments' runs.
+                    // share the instances' runs.
                     suite
-                        .stage(
-                            "switchback_tests",
-                            switchback_tests::run(suite, &environments),
-                        )
+                        .stage("switchback_tests", switchback_tests::run(suite, &instances))
                         .await;
                 },
             );
-            (build_id, environments, input_set_id)
+            (build_id, instances, input_set_id)
         },);
     suite
         .stage(
             "cleanup",
-            cleanup::run(suite, &build_id, &environments, &input_set_id),
+            cleanup::run(suite, &build_id, &instances, &input_set_id),
         )
         .await;
 }

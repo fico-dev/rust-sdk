@@ -49,9 +49,9 @@ impl ExperimentStatus {
 }
 
 /// A run that an experiment's underlying batch requests: an input, an
-/// environment and an option set. It only goes into request bodies.
+/// instance and an option set. It only goes into request bodies.
 ///
-/// Set `environment_id`, `build_id` or both.
+/// Set `instance_id`, `build_id` or both.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub(crate) struct ExperimentRun {
     /// ID of the input: a managed input, or an input of `input_set_id`.
@@ -59,9 +59,9 @@ pub(crate) struct ExperimentRun {
     /// Option set of the run.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) option_set: Option<String>,
-    /// ID of the environment to run (API: `instance_id`).
-    #[serde(rename = "instance_id", skip_serializing_if = "Option::is_none")]
-    pub(crate) environment_id: Option<String>,
+    /// ID of the instance to run.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) instance_id: Option<String>,
     /// ID of the build to run (API: `version_id`).
     #[serde(rename = "version_id", skip_serializing_if = "Option::is_none")]
     pub(crate) build_id: Option<String>,
@@ -90,7 +90,7 @@ mod tests {
         let run = ExperimentRun {
             input_id: "input-1".to_owned(),
             option_set: Some("set-1".to_owned()),
-            environment_id: Some("production".to_owned()),
+            instance_id: Some("production".to_owned()),
             build_id: Some("v1".to_owned()),
             input_set_id: Some("inputs".to_owned()),
             scenario_id: Some("rainy".to_owned()),
@@ -112,7 +112,7 @@ mod tests {
         );
         let minimal = ExperimentRun {
             input_id: "input-1".to_owned(),
-            environment_id: Some("production".to_owned()),
+            instance_id: Some("production".to_owned()),
             ..ExperimentRun::default()
         };
         assert_eq!(

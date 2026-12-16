@@ -35,21 +35,19 @@ pub struct EnsembleDefinition {
     pub updated_at: String,
 }
 
-/// A group of runs of one environment in an ensemble.
+/// A group of runs of one instance in an ensemble.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct RunGroup {
     /// ID of the run group (API: `id`).
     #[serde(rename = "id")]
     pub group_id: String,
-    /// ID of the environment that the run group's runs use (API:
-    /// `instance_id`).
-    #[serde(rename = "instance_id")]
-    pub environment_id: String,
+    /// ID of the instance that the run group's runs use.
+    pub instance_id: String,
     /// Options that the run group's runs use, as string key-value pairs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub options: Option<BTreeMap<String, String>>,
     /// How many times the run group's run is repeated after the first one,
-    /// with the same environment and options.
+    /// with the same instance and options.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub repetitions: Option<u32>,
 }

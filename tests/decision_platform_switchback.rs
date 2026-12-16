@@ -110,8 +110,8 @@ fn params() -> SwitchbackCreateParams {
         name: None,
         description: None,
         comparison: TestComparisonSingle {
-            baseline_environment_id: "production".to_owned(),
-            candidate_environment_id: "candidate".to_owned(),
+            baseline_instance_id: "production".to_owned(),
+            candidate_instance_id: "candidate".to_owned(),
         },
         unit_duration_minutes: 60.0,
         units: 2,
@@ -158,13 +158,13 @@ async fn creates_a_switchback_test() {
     assert_eq!(test.switchback_id.as_deref(), Some("switchback-1"));
     assert_eq!(test.status, Some(ExperimentStatus::Draft));
     let comparison = test.comparison.unwrap();
-    assert_eq!(comparison.baseline_environment_id, "production");
-    assert_eq!(comparison.candidate_environment_id, "candidate");
+    assert_eq!(comparison.baseline_instance_id, "production");
+    assert_eq!(comparison.candidate_instance_id, "candidate");
     let plan = test.plan.unwrap();
     assert_eq!(plan.start.as_deref(), Some("2026-10-14T00:00:00Z"));
     let units = plan.units.unwrap();
     assert_eq!(units.len(), 2);
-    assert_eq!(units[1].environment_id, "production");
+    assert_eq!(units[1].instance_id, "production");
     assert_eq!(units[1].index, 1);
     assert_eq!(units[1].duration_minutes, 60.0);
     assert_eq!(test.workspace_id, None);
@@ -342,7 +342,7 @@ async fn gets_a_switchback_test_with_all_its_runs() {
     let runs = test.runs.as_ref().unwrap();
     let ids: Vec<&str> = runs.iter().map(|run| run.id.as_str()).collect();
     assert_eq!(ids, ["run-1", "run-2"]);
-    assert_eq!(runs[0].environment_id, "candidate");
+    assert_eq!(runs[0].instance_id, "candidate");
     assert_eq!(runs[0].status, RunStatus::Succeeded);
     assert_eq!(runs[0].experiment_id.as_deref(), Some("switchback-1"));
 

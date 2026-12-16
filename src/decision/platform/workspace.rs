@@ -14,7 +14,7 @@ use tokio::io::{AsyncBufReadExt, AsyncReadExt, BufReader};
 
 use super::Platform;
 use super::data::{UPLOAD_TIMEOUT, upload_timeout};
-use super::environment::check_not_reserved;
+use super::instance::check_not_reserved;
 use crate::cache::Limits;
 use crate::decision::bundle::{self, Bundler, Uv};
 use crate::decision::id::safe_id;
@@ -188,12 +188,12 @@ pub struct WorkspaceCreateParams {
     pub description: Option<String>,
     /// Whether the workspace is for a decision workflow.
     pub is_workflow: Option<bool>,
-    /// ID of the environment that runs use by default. Can't be `default`,
-    /// which names this environment.
-    pub default_environment_id: Option<String>,
-    /// ID of the environment that experiments use by default. Can't be
+    /// ID of the instance that runs use by default. Can't be `default`,
+    /// which names this instance.
+    pub default_instance_id: Option<String>,
+    /// ID of the instance that experiments use by default. Can't be
     /// `default`.
-    pub default_experiment_environment: Option<String>,
+    pub default_experiment_instance: Option<String>,
     /// Whether to return the workspace with this ID if it exists, instead of
     /// creating one. Needs `workspace_id`.
     pub exist_ok: bool,
@@ -207,12 +207,12 @@ pub struct WorkspaceUpdateParams {
     pub name: Option<String>,
     /// New description of the workspace.
     pub description: Option<String>,
-    /// ID of the new environment that runs use by default. Can't be
-    /// `default`, which names this environment.
-    pub default_environment_id: Option<String>,
-    /// ID of the new environment that experiments use by default. Can't be
+    /// ID of the new instance that runs use by default. Can't be
+    /// `default`, which names this instance.
+    pub default_instance_id: Option<String>,
+    /// ID of the new instance that experiments use by default. Can't be
     /// `default`.
-    pub default_experiment_environment: Option<String>,
+    pub default_experiment_instance: Option<String>,
     /// New settings of the workspace. They replace the current ones: an
     /// empty list of links removes them all.
     pub settings: Option<WorkspaceSettings>,
@@ -263,14 +263,14 @@ impl Platform {
     /// # Errors
     ///
     /// Returns [`Error::Invalid`], before any request, if `exist_ok` is set
-    /// without a `workspace_id`, or if a default environment is
-    /// [`DEFAULT_ENVIRONMENT_ID`](super::DEFAULT_ENVIRONMENT_ID), which is
+    /// without a `workspace_id`, or if a default instance is
+    /// [`DEFAULT_INSTANCE_ID`](super::DEFAULT_INSTANCE_ID), which is
     /// reserved.
     ///
     /// Also returns the [errors of every method](Platform#errors).
     pub async fn create_workspace(&self, params: WorkspaceCreateParams) -> Result<Workspace> {
-        check_not_reserved(params.default_environment_id.as_deref())?;
-        check_not_reserved(params.default_experiment_environment.as_deref())?;
+        check_not_reserved(params.default_instance_id.as_deref())?;
+        check_not_reserved(params.default_experiment_instance.as_deref())?;
         let workspace_id = match params
             .workspace_id
             .filter(|workspace_id| !workspace_id.is_empty())
@@ -300,11 +300,11 @@ impl Platform {
         if let Some(is_workflow) = params.is_workflow {
             body["is_pipeline"] = is_workflow.into();
         }
-        if let Some(environment_id) = params.default_environment_id {
-            body["default_instance"] = environment_id.into();
+        if let Some(instance_id) = params.default_instance_id {
+            body["default_instance"] = instance_id.into();
         }
-        if let Some(environment_id) = params.default_experiment_environment {
-            body["default_experiment_instance"] = environment_id.into();
+        if let Some(instance_id) = params.default_experiment_instance {
+            body["default_experiment_instance"] = instance_id.into();
         }
         let path = api_path(&["v1", "applications"])?;
         self.client.post(path).json(&body).send_json().await
@@ -360,8 +360,8 @@ impl Platform {
     /// # Errors
     ///
     /// Returns [`Error::Invalid`], before any request, if `params` sets no
-    /// field, or if a default environment is
-    /// [`DEFAULT_ENVIRONMENT_ID`](super::DEFAULT_ENVIRONMENT_ID), which is
+    /// field, or if a default instance is
+    /// [`DEFAULT_INSTANCE_ID`](super::DEFAULT_INSTANCE_ID), which is
     /// reserved.
     ///
     /// If the update is applied but the request that locks the workspace
@@ -377,24 +377,24 @@ impl Platform {
         let WorkspaceUpdateParams {
             name,
             description,
-            default_environment_id,
-            default_experiment_environment,
+            default_instance_id,
+            default_experiment_instance,
             settings,
             locked,
         } = params;
-        check_not_reserved(default_environment_id.as_deref())?;
-        check_not_reserved(default_experiment_environment.as_deref())?;
+        check_not_reserved(default_instance_id.as_deref())?;
+        check_not_reserved(default_experiment_instance.as_deref())?;
         let changes = name.is_some()
             || description.is_some()
-            || default_environment_id.is_some()
-            || default_experiment_environment.is_some()
+            || default_instance_id.is_some()
+            || default_experiment_instance.is_some()
             || settings.is_some();
         if !changes {
             return match locked {
                 Some(locked) => self.lock_workspace(workspace_id, locked).await,
                 None => Err(Error::Invalid {
                     reason: "nothing to update: set `name`, `description`, \
-                             `default_environment_id`, `default_experiment_environment`, \
+                             `default_instance_id`, `default_experiment_instance`, \
                              `settings` or `locked`"
                         .to_owned(),
                 }),
@@ -411,14 +411,11 @@ impl Platform {
         if let Some(description) = description {
             workspace.insert("description".to_owned(), description.into());
         }
-        if let Some(environment_id) = default_environment_id {
-            workspace.insert("default_instance".to_owned(), environment_id.into());
+        if let Some(instance_id) = default_instance_id {
+            workspace.insert("default_instance".to_owned(), instance_id.into());
         }
-        if let Some(environment_id) = default_experiment_environment {
-            workspace.insert(
-                "default_experiment_instance".to_owned(),
-                environment_id.into(),
-            );
+        if let Some(instance_id) = default_experiment_instance {
+            workspace.insert("default_experiment_instance".to_owned(), instance_id.into());
         }
         if let Some(settings) = settings {
             workspace.insert("settings".to_owned(), json!(settings));

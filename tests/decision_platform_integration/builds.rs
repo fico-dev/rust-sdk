@@ -4,7 +4,7 @@ use fico_sdk::decision::platform::{BuildCreateParams, BuildUpdateParams};
 
 use crate::suite::Suite;
 
-/// Returns the build that the environments use.
+/// Returns the build that the instances use.
 pub async fn run(suite: &Suite) -> String {
     let platform = &suite.platform;
     let workspace_id = &suite.workspace_id;

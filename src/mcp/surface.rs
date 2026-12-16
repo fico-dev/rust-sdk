@@ -30,7 +30,7 @@ const WORKFLOW: [(&[&str], &str); 6] = [
     ),
     (
         &["decision_run_create"],
-        "Run an environment's build with `decision_run_create`.",
+        "Run an instance's build with `decision_run_create`.",
     ),
     (
         &["decision_acceptance_create", "decision_scenario_create"],
@@ -201,8 +201,8 @@ fn instructions(tools: &[Tool], options: &SurfaceOptions, remote: bool) -> Strin
             .to_owned(),
     });
     sentences.push(
-        "A workspace holds its builds and environments, and a run executes the build of an \
-         environment on an input."
+        "A workspace holds its builds and instances, and a run executes the build of an \
+         instance on an input."
             .to_owned(),
     );
     if options.mode == Mode::Granular && has("decision_platform_workspace_get") {

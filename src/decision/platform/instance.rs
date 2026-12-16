@@ -1,4 +1,4 @@
-//! Environment operations, on `v1/applications/{workspace_id}/instances`.
+//! Instance operations, on `v1/applications/{workspace_id}/instances`.
 
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -8,166 +8,166 @@ use super::Platform;
 use super::build::BuildRef;
 use crate::decision::id::safe_id;
 use crate::decision::path::api_path;
-use crate::decision::{ContentFormat, Environment, EnvironmentConfiguration, RunQueuing};
+use crate::decision::{ContentFormat, Instance, InstanceConfiguration, RunQueuing};
 use crate::tool::{InWorkspace, NoParams, Tool};
 use crate::{Error, Result};
 
-/// Execution class of the environments that run through an integration.
+/// Execution class of the instances that run through an integration.
 const INTEGRATION: &str = "integration";
 
-/// The reserved environment ID that names a workspace's default
-/// environment.
+/// The reserved instance ID that names a workspace's default
+/// instance.
 ///
-/// A call that runs on an environment, such as [`Platform::create_run`],
+/// A call that runs on an instance, such as [`Platform::create_run`],
 /// reads `default` as the workspace's
-/// [`default_environment_id`](crate::decision::Workspace::default_environment_id)
+/// [`default_instance_id`](crate::decision::Workspace::default_instance_id)
 /// when it has one. It reads the workspace first, only for this ID. A
-/// workspace's first push makes [`LATEST_ENVIRONMENT_ID`] its default, so a
+/// workspace's first push makes [`LATEST_INSTANCE_ID`] its default, so a
 /// workspace without one has usually never been pushed, and has no
-/// `latest` yet. Then a run sends no environment, and the platform records
+/// `latest` yet. Then a run sends no instance, and the platform records
 /// it in its reserved `devint`, which needs no push for a tracked run;
-/// [`Platform::create_input_set`], which needs an environment that exists,
-/// reads `default` as `latest`. No environment can have this ID:
-/// [`Platform::create_environment`] rejects it, and so does a workspace's
-/// default environment.
-pub const DEFAULT_ENVIRONMENT_ID: &str = "default";
+/// [`Platform::create_input_set`], which needs an instance that exists,
+/// reads `default` as `latest`. No instance can have this ID:
+/// [`Platform::create_instance`] rejects it, and so does a workspace's
+/// default instance.
+pub const DEFAULT_INSTANCE_ID: &str = "default";
 
-/// The environment that the platform makes for every workspace, which runs
+/// The instance that the platform makes for every workspace, which runs
 /// the build of the workspace's last push.
-pub const LATEST_ENVIRONMENT_ID: &str = "latest";
+pub const LATEST_INSTANCE_ID: &str = "latest";
 
-/// Why [`DEFAULT_ENVIRONMENT_ID`] can't be an environment's ID.
-const RESERVED: &str = "`default` is reserved: it names the workspace's default environment";
+/// Why [`DEFAULT_INSTANCE_ID`] can't be an instance's ID.
+const RESERVED: &str = "`default` is reserved: it names the workspace's default instance";
 
-/// [`Error::Invalid`] if `environment_id` is [`DEFAULT_ENVIRONMENT_ID`],
-/// which no environment can have.
-pub(crate) fn check_not_reserved(environment_id: Option<&str>) -> Result<()> {
-    match environment_id {
-        Some(DEFAULT_ENVIRONMENT_ID) => Err(Error::Invalid {
+/// [`Error::Invalid`] if `instance_id` is [`DEFAULT_INSTANCE_ID`],
+/// which no instance can have.
+pub(crate) fn check_not_reserved(instance_id: Option<&str>) -> Result<()> {
+    match instance_id {
+        Some(DEFAULT_INSTANCE_ID) => Err(Error::Invalid {
             reason: RESERVED.to_owned(),
         }),
         _ => Ok(()),
     }
 }
 
-/// Tool arguments that address an environment, plus the operation's parameters.
+/// Tool arguments that address an instance, plus the operation's parameters.
 #[derive(Debug, Deserialize, JsonSchema)]
-pub(crate) struct EnvironmentRef<P> {
+pub(crate) struct InstanceRef<P> {
     /// ID of the workspace.
     pub(crate) workspace_id: String,
-    /// ID of the environment.
-    pub(crate) environment_id: String,
+    /// ID of the instance.
+    pub(crate) instance_id: String,
     #[serde(flatten)]
     pub(crate) params: P,
 }
 
-/// Parameters for [`Platform::create_environment`].
+/// Parameters for [`Platform::create_instance`].
 #[derive(Debug, Clone, Default, PartialEq, Deserialize, JsonSchema)]
 #[serde(default)]
-pub struct EnvironmentCreateParams {
-    /// ID of the environment. Generated when not set. Can't be `default`,
-    /// which names the workspace's default environment.
-    pub environment_id: Option<String>,
-    /// Name of the environment. Defaults to its ID.
+pub struct InstanceCreateParams {
+    /// ID of the instance. Generated when not set. Can't be `default`,
+    /// which names the workspace's default instance.
+    pub instance_id: Option<String>,
+    /// Name of the instance. Defaults to its ID.
     pub name: Option<String>,
-    /// Description of the environment.
+    /// Description of the instance.
     pub description: Option<String>,
     /// Configuration to run the build with. The platform's defaults apply to
     /// the fields that are not set.
-    pub configuration: Option<EnvironmentConfiguration>,
-    /// Whether to return the environment with this ID if it exists, instead of
-    /// creating one. Needs `environment_id`.
+    pub configuration: Option<InstanceConfiguration>,
+    /// Whether to return the instance with this ID if it exists, instead of
+    /// creating one. Needs `instance_id`.
     pub exist_ok: bool,
 }
 
-/// Parameters for [`Platform::update_environment`].
+/// Parameters for [`Platform::update_instance`].
 #[derive(Debug, Clone, Default, PartialEq, Deserialize, JsonSchema)]
 #[serde(default)]
-pub struct EnvironmentUpdateParams {
-    /// New name of the environment.
+pub struct InstanceUpdateParams {
+    /// New name of the instance.
     pub name: Option<String>,
-    /// New description of the environment.
+    /// New description of the instance.
     pub description: Option<String>,
-    /// ID of the new build the environment runs.
+    /// ID of the new build the instance runs.
     pub build_id: Option<String>,
-    /// Changes to the environment's configuration. Only the fields that are
+    /// Changes to the instance's configuration. Only the fields that are
     /// set change, and in `queuing`, only its fields that are set. `options`
     /// replaces all the options. An execution class other than `integration`,
     /// or an empty `integration_id`, removes the integration.
-    pub configuration: Option<EnvironmentConfiguration>,
-    /// Whether to lock (true) or unlock (false) the environment. A locked
-    /// environment can't be updated or deleted. Unset leaves it as it is.
+    pub configuration: Option<InstanceConfiguration>,
+    /// Whether to lock (true) or unlock (false) the instance. A locked
+    /// instance can't be updated or deleted. Unset leaves it as it is.
     pub locked: Option<bool>,
 }
 
 impl Platform {
-    /// `environment_id`, unless it is [`DEFAULT_ENVIRONMENT_ID`]: then the
-    /// workspace's default environment, or `None` when it has none, for the
+    /// `instance_id`, unless it is [`DEFAULT_INSTANCE_ID`]: then the
+    /// workspace's default instance, or `None` when it has none, for the
     /// platform's own fallback. Reads the workspace only for that ID.
     ///
     /// # Errors
     ///
     /// Returns the errors of [`Platform::get_workspace`].
-    pub(crate) async fn resolve_environment(
+    pub(crate) async fn resolve_instance(
         &self,
         workspace_id: &str,
-        environment_id: &str,
+        instance_id: &str,
     ) -> Result<Option<String>> {
-        if environment_id != DEFAULT_ENVIRONMENT_ID {
-            return Ok(Some(environment_id.to_owned()));
+        if instance_id != DEFAULT_INSTANCE_ID {
+            return Ok(Some(instance_id.to_owned()));
         }
         let workspace = self.get_workspace(workspace_id).await?;
         Ok(workspace
-            .default_environment_id
-            .filter(|environment_id| !environment_id.is_empty()))
+            .default_instance_id
+            .filter(|instance_id| !instance_id.is_empty()))
     }
 
-    /// Creates an environment that runs a build.
+    /// Creates an instance that runs a build.
     ///
-    /// An unset or empty `environment_id` is generated, and an unset or empty
-    /// `name` defaults to the ID. With `exist_ok`, an existing environment
+    /// An unset or empty `instance_id` is generated, and an unset or empty
+    /// `name` defaults to the ID. With `exist_ok`, an existing instance
     /// with the same ID is returned instead.
     ///
     /// # Errors
     ///
-    /// Returns [`Error::Invalid`], before any request, if `environment_id`
-    /// is [`DEFAULT_ENVIRONMENT_ID`], which is reserved, if `exist_ok` is set
-    /// without an `environment_id`, or if the configuration is invalid: a
+    /// Returns [`Error::Invalid`], before any request, if `instance_id`
+    /// is [`DEFAULT_INSTANCE_ID`], which is reserved, if `exist_ok` is set
+    /// without an `instance_id`, or if the configuration is invalid: a
     /// queuing priority outside 1 to 9, an `integration_id` with an execution
     /// class other than `integration`, or an `Unknown` input format.
     ///
     /// Also returns the [errors of every method](Platform#errors).
-    pub async fn create_environment(
+    pub async fn create_instance(
         &self,
         workspace_id: &str,
         build_id: &str,
-        params: EnvironmentCreateParams,
-    ) -> Result<Environment> {
-        check_not_reserved(params.environment_id.as_deref())?;
+        params: InstanceCreateParams,
+    ) -> Result<Instance> {
+        check_not_reserved(params.instance_id.as_deref())?;
         let configuration = params.configuration.map(checked).transpose()?;
-        let environment_id = match params
-            .environment_id
-            .filter(|environment_id| !environment_id.is_empty())
+        let instance_id = match params
+            .instance_id
+            .filter(|instance_id| !instance_id.is_empty())
         {
-            Some(environment_id) => environment_id,
+            Some(instance_id) => instance_id,
             None if params.exist_ok => {
                 return Err(Error::Invalid {
-                    reason: "`exist_ok` needs an `environment_id`".to_owned(),
+                    reason: "`exist_ok` needs an `instance_id`".to_owned(),
                 });
             }
-            None => safe_id("environment"),
+            None => safe_id("instance"),
         };
         if params.exist_ok {
-            match self.get_environment(workspace_id, &environment_id).await {
+            match self.get_instance(workspace_id, &instance_id).await {
                 Err(Error::Status { status: 404, .. }) => {}
                 found => return found,
             }
         }
         let name = match params.name.filter(|name| !name.is_empty()) {
             Some(name) => name,
-            None => environment_id.clone(),
+            None => instance_id.clone(),
         };
-        let mut body = json!({ "id": environment_id, "name": name, "version_id": build_id });
+        let mut body = json!({ "id": instance_id, "name": name, "version_id": build_id });
         if let Some(description) = params.description {
             body["description"] = description.into();
         }
@@ -178,28 +178,18 @@ impl Platform {
         self.client.post(path).json(&body).send_json().await
     }
 
-    /// Gets an environment.
+    /// Gets an instance.
     ///
     /// # Errors
     ///
-    /// Returns [`Error::Status`] with status 404 if the environment does not
+    /// Returns [`Error::Status`] with status 404 if the instance does not
     /// exist, and the [errors of every method](Platform#errors).
-    pub async fn get_environment(
-        &self,
-        workspace_id: &str,
-        environment_id: &str,
-    ) -> Result<Environment> {
-        let path = api_path(&[
-            "v1",
-            "applications",
-            workspace_id,
-            "instances",
-            environment_id,
-        ])?;
+    pub async fn get_instance(&self, workspace_id: &str, instance_id: &str) -> Result<Instance> {
+        let path = api_path(&["v1", "applications", workspace_id, "instances", instance_id])?;
         self.client.get(path).send_json().await
     }
 
-    /// Checks whether an environment exists.
+    /// Checks whether an instance exists.
     ///
     /// Returns `false` when the platform answers `404 Not Found`.
     ///
@@ -207,18 +197,8 @@ impl Platform {
     ///
     /// Returns the [errors of every method](Platform#errors), except a 404,
     /// which is `false`.
-    pub async fn environment_exists(
-        &self,
-        workspace_id: &str,
-        environment_id: &str,
-    ) -> Result<bool> {
-        let path = api_path(&[
-            "v1",
-            "applications",
-            workspace_id,
-            "instances",
-            environment_id,
-        ])?;
+    pub async fn instance_exists(&self, workspace_id: &str, instance_id: &str) -> Result<bool> {
+        let path = api_path(&["v1", "applications", workspace_id, "instances", instance_id])?;
         match self.client.get(path).send().await {
             Ok(_) => Ok(true),
             Err(Error::Status { status: 404, .. }) => Ok(false),
@@ -226,42 +206,42 @@ impl Platform {
         }
     }
 
-    /// Lists the environments of a workspace.
+    /// Lists the instances of a workspace.
     ///
     /// # Errors
     ///
     /// Returns the [errors of every method](Platform#errors).
-    pub async fn list_environments(&self, workspace_id: &str) -> Result<Vec<Environment>> {
+    pub async fn list_instances(&self, workspace_id: &str) -> Result<Vec<Instance>> {
         let path = api_path(&["v1", "applications", workspace_id, "instances"])?;
         self.client.get(path).paginate().collect().await
     }
 
-    /// Updates an environment.
+    /// Updates an instance.
     ///
     /// Fields that `params` leaves unset keep their values, inside the
     /// configuration and its queuing settings too. The platform refuses to
-    /// update a locked environment, so `locked: false` unlocks it before the
+    /// update a locked instance, so `locked: false` unlocks it before the
     /// other changes, and `locked: true` locks it after them.
     ///
     /// # Errors
     ///
-    /// Returns [`Error::Invalid`] if `environment_id` is
-    /// [`DEFAULT_ENVIRONMENT_ID`], which is reserved, if `params` changes
+    /// Returns [`Error::Invalid`] if `instance_id` is
+    /// [`DEFAULT_INSTANCE_ID`], which is reserved, if `params` changes
     /// nothing, or if the configuration is invalid, as in
-    /// [`Platform::create_environment`], before any request. Also returns it,
+    /// [`Platform::create_instance`], before any request. Also returns it,
     /// instead of sending the update the
-    /// platform would refuse, if the fetched environment is locked and
+    /// platform would refuse, if the fetched instance is locked and
     /// `locked` is not `false`.
     ///
     /// Also returns the [errors of every method](Platform#errors).
-    pub async fn update_environment(
+    pub async fn update_instance(
         &self,
         workspace_id: &str,
-        environment_id: &str,
-        params: EnvironmentUpdateParams,
-    ) -> Result<Environment> {
-        check_not_reserved(Some(environment_id))?;
-        let EnvironmentUpdateParams {
+        instance_id: &str,
+        params: InstanceUpdateParams,
+    ) -> Result<Instance> {
+        check_not_reserved(Some(instance_id))?;
+        let InstanceUpdateParams {
             name,
             description,
             build_id,
@@ -278,87 +258,68 @@ impl Platform {
             || configuration.is_some();
         if !changes {
             return match locked {
-                Some(locked) => {
-                    self.lock_environment(workspace_id, environment_id, locked)
-                        .await
-                }
+                Some(locked) => self.lock_instance(workspace_id, instance_id, locked).await,
                 None => Err(Error::Invalid {
                     reason: "the update changes nothing: set at least one field".to_owned(),
                 }),
             };
         }
-        let path = api_path(&[
-            "v1",
-            "applications",
-            workspace_id,
-            "instances",
-            environment_id,
-        ])?;
+        let path = api_path(&["v1", "applications", workspace_id, "instances", instance_id])?;
         if locked == Some(false) {
-            self.lock_environment(workspace_id, environment_id, false)
-                .await?;
+            self.lock_instance(workspace_id, instance_id, false).await?;
         }
-        // The whole environment goes back, so fields this SDK does not model
+        // The whole instance goes back, so fields this SDK does not model
         // keep their values too.
-        let mut environment: Map<String, Value> = self.client.get(&path).send_json().await?;
+        let mut instance: Map<String, Value> = self.client.get(&path).send_json().await?;
         // The platform would refuse the PUT with a 403 that doesn't say why.
-        if locked != Some(false) && environment.get("locked") == Some(&Value::Bool(true)) {
+        if locked != Some(false) && instance.get("locked") == Some(&Value::Bool(true)) {
             return Err(Error::Invalid {
-                reason: "the environment is locked: set `locked` to false to update it".to_owned(),
+                reason: "the instance is locked: set `locked` to false to update it".to_owned(),
             });
         }
         if let Some(name) = name {
-            environment.insert("name".to_owned(), name.into());
+            instance.insert("name".to_owned(), name.into());
         }
         if let Some(description) = description {
-            environment.insert("description".to_owned(), description.into());
+            instance.insert("description".to_owned(), description.into());
         }
         if let Some(build_id) = build_id {
-            environment.insert("version_id".to_owned(), build_id.into());
+            instance.insert("version_id".to_owned(), build_id.into());
         }
         if let Some(configuration) = configuration {
-            merge_configuration(&mut environment, &configuration)?;
+            merge_configuration(&mut instance, &configuration)?;
         }
-        let updated = self.client.put(path).json(&environment).send_json().await?;
+        let updated = self.client.put(path).json(&instance).send_json().await?;
         match locked {
-            Some(true) => {
-                self.lock_environment(workspace_id, environment_id, true)
-                    .await
-            }
+            Some(true) => self.lock_instance(workspace_id, instance_id, true).await,
             _ => Ok(updated),
         }
     }
 
-    /// Deletes an environment.
+    /// Deletes an instance.
     ///
     /// # Errors
     ///
     /// Returns the [errors of every method](Platform#errors).
-    pub async fn delete_environment(&self, workspace_id: &str, environment_id: &str) -> Result<()> {
-        let path = api_path(&[
-            "v1",
-            "applications",
-            workspace_id,
-            "instances",
-            environment_id,
-        ])?;
+    pub async fn delete_instance(&self, workspace_id: &str, instance_id: &str) -> Result<()> {
+        let path = api_path(&["v1", "applications", workspace_id, "instances", instance_id])?;
         self.client.delete(path).send().await?;
         Ok(())
     }
 
-    /// Locks or unlocks an environment, and returns it.
-    async fn lock_environment(
+    /// Locks or unlocks an instance, and returns it.
+    async fn lock_instance(
         &self,
         workspace_id: &str,
-        environment_id: &str,
+        instance_id: &str,
         locked: bool,
-    ) -> Result<Environment> {
+    ) -> Result<Instance> {
         let path = api_path(&[
             "v1",
             "applications",
             workspace_id,
             "instances",
-            environment_id,
+            instance_id,
             "lock",
         ])?;
         self.client
@@ -372,7 +333,7 @@ impl Platform {
 /// `configuration` after the checks that run before sending one: the input
 /// format is known, the queuing priority is 1 to 9, and an integration runs
 /// on the `integration` execution class, with only an input format.
-fn checked(mut configuration: EnvironmentConfiguration) -> Result<EnvironmentConfiguration> {
+fn checked(mut configuration: InstanceConfiguration) -> Result<InstanceConfiguration> {
     if let Some(format) = &configuration.format
         && format.format_input.input_type == ContentFormat::Unknown
     {
@@ -410,8 +371,8 @@ fn checked(mut configuration: EnvironmentConfiguration) -> Result<EnvironmentCon
 }
 
 /// Whether `configuration` sets no field, so it changes nothing.
-fn sets_nothing(configuration: &EnvironmentConfiguration) -> bool {
-    let EnvironmentConfiguration {
+fn sets_nothing(configuration: &InstanceConfiguration) -> bool {
+    let InstanceConfiguration {
         execution_class,
         format,
         options,
@@ -432,20 +393,18 @@ fn sets_nothing(configuration: &EnvironmentConfiguration) -> bool {
 }
 
 /// Writes the fields that `changes` sets into the configuration of
-/// `environment`, a fetched environment. Each one replaces the stored value,
+/// `instance`, a fetched instance. Each one replaces the stored value,
 /// except that `queuing` keeps the stored fields it does not set.
 ///
 /// The platform rejects an `integration_id`, even an empty one, with any
 /// execution class but `integration`. So, as [`checked`] moves an
-/// environment with an `integration_id` to that class, another class removes
+/// instance with an `integration_id` to that class, another class removes
 /// the stored `integration_id`, and so does an empty one.
 fn merge_configuration(
-    environment: &mut Map<String, Value>,
-    changes: &EnvironmentConfiguration,
+    instance: &mut Map<String, Value>,
+    changes: &InstanceConfiguration,
 ) -> Result<()> {
-    let configuration = environment
-        .entry("configuration")
-        .or_insert_with(|| json!({}));
+    let configuration = instance.entry("configuration").or_insert_with(|| json!({}));
     if !configuration.is_object() {
         *configuration = json!({});
     }
@@ -479,9 +438,9 @@ fn merge_configuration(
 
 /// `configuration` as the JSON object the API reads, without the fields it
 /// does not set.
-fn to_json(configuration: &EnvironmentConfiguration) -> Result<Value> {
+fn to_json(configuration: &InstanceConfiguration) -> Result<Value> {
     serde_json::to_value(configuration).map_err(|error| Error::Encode {
-        reason: "the environment configuration is not serializable".to_owned(),
+        reason: "the instance configuration is not serializable".to_owned(),
         source: Some(Box::new(error)),
     })
 }
@@ -489,58 +448,58 @@ fn to_json(configuration: &EnvironmentConfiguration) -> Result<Value> {
 pub(crate) fn tools() -> Vec<Tool> {
     vec![
         Tool::new(
-            "decision_platform_environment_create",
-            "Creates an environment that runs a build.",
-            |cx, a: BuildRef<EnvironmentCreateParams>| async move {
+            "decision_platform_instance_create",
+            "Creates an instance that runs a build.",
+            |cx, a: BuildRef<InstanceCreateParams>| async move {
                 cx.platform()?
-                    .create_environment(&a.workspace_id, &a.build_id, a.params)
+                    .create_instance(&a.workspace_id, &a.build_id, a.params)
                     .await
             },
         ),
         Tool::new(
-            "decision_platform_environment_get",
-            "Gets an environment.",
-            |cx, a: EnvironmentRef<NoParams>| async move {
+            "decision_platform_instance_get",
+            "Gets an instance.",
+            |cx, a: InstanceRef<NoParams>| async move {
                 cx.platform()?
-                    .get_environment(&a.workspace_id, &a.environment_id)
+                    .get_instance(&a.workspace_id, &a.instance_id)
                     .await
             },
         )
         .read_only(),
         Tool::new(
-            "decision_platform_environment_exists",
-            "Checks whether an environment exists.",
-            |cx, a: EnvironmentRef<NoParams>| async move {
+            "decision_platform_instance_exists",
+            "Checks whether an instance exists.",
+            |cx, a: InstanceRef<NoParams>| async move {
                 cx.platform()?
-                    .environment_exists(&a.workspace_id, &a.environment_id)
+                    .instance_exists(&a.workspace_id, &a.instance_id)
                     .await
             },
         )
         .read_only(),
         Tool::new(
-            "decision_platform_environment_list",
-            "Lists the environments of a workspace.",
+            "decision_platform_instance_list",
+            "Lists the instances of a workspace.",
             |cx, a: InWorkspace<NoParams>| async move {
-                cx.platform()?.list_environments(&a.workspace_id).await
+                cx.platform()?.list_instances(&a.workspace_id).await
             },
         )
         .read_only(),
         Tool::new(
-            "decision_platform_environment_update",
-            "Updates an environment.",
-            |cx, a: EnvironmentRef<EnvironmentUpdateParams>| async move {
+            "decision_platform_instance_update",
+            "Updates an instance.",
+            |cx, a: InstanceRef<InstanceUpdateParams>| async move {
                 cx.platform()?
-                    .update_environment(&a.workspace_id, &a.environment_id, a.params)
+                    .update_instance(&a.workspace_id, &a.instance_id, a.params)
                     .await
             },
         )
         .destructive(),
         Tool::new(
-            "decision_platform_environment_delete",
-            "Deletes an environment.",
-            |cx, a: EnvironmentRef<NoParams>| async move {
+            "decision_platform_instance_delete",
+            "Deletes an instance.",
+            |cx, a: InstanceRef<NoParams>| async move {
                 cx.platform()?
-                    .delete_environment(&a.workspace_id, &a.environment_id)
+                    .delete_instance(&a.workspace_id, &a.instance_id)
                     .await
             },
         )
