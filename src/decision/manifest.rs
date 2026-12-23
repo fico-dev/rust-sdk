@@ -609,11 +609,16 @@ fn parse(bytes: &[u8]) -> Result<Manifest, String> {
         serde_saphyr::from_str_with_options(text, options).map_err(|e| {
             // `LastWins` makes serde-saphyr replay each mapping, and a nested
             // error gets one `(defined at …) at …` per enclosing mapping after
-            // its own location: keep only that one.
+            // its own location: keep only that one. An error in an alias that
+            // is where its anchor is has no location of its own, only the
+            // `(defined at …)` one: keep that one instead.
             let reason = e.without_snippet().to_string();
-            match reason.split_once(" (defined at ") {
-                Some((first, _)) => first.to_owned(),
-                None => reason,
+            let Some((first, rest)) = reason.split_once(" (defined at ") else {
+                return reason;
+            };
+            match rest.split_once(')') {
+                Some((at, _)) if !first.contains(" at line ") => format!("{first} at {at}"),
+                _ => first.to_owned(),
             }
         })?;
     let content = &mut manifest.configuration.content;
