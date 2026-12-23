@@ -208,9 +208,14 @@ impl McpClient {
             .to_owned()
     }
 
-    /// Calls the tool `name` with `args` and returns its result.
+    /// Calls the tool `name` with `args` and returns its result. A null
+    /// `args` leaves `arguments` out, as MCP clients do for tools without
+    /// arguments.
     pub(crate) async fn call(&mut self, name: &str, args: Value) -> Value {
-        let params = json!({ "name": name, "arguments": args });
+        let params = match args {
+            Value::Null => json!({ "name": name }),
+            args => json!({ "name": name, "arguments": args }),
+        };
         let response = self.request("tools/call", params).await;
         assert!(response.get("error").is_none(), "{response}");
         response["result"].clone()
